@@ -8,13 +8,13 @@ namespace Autofix.Infrastructure;
 public sealed class GitLabScmProvider : IScmProvider
 {
     private readonly HttpClient _http;
-    private readonly GitLabProviderConfig _config;
+    private readonly ScmProviderConfig _config;
     private readonly ISecretStore _secrets;
     private readonly ILogger<GitLabScmProvider> _logger;
 
     public GitLabScmProvider(
         HttpClient http,
-        GitLabProviderConfig config,
+        ScmProviderConfig config,
         ISecretStore secrets,
         ILogger<GitLabScmProvider> logger)
     {
@@ -161,19 +161,41 @@ public sealed class ScmProviderFactory : IScmProviderFactory
 
     public IScmProvider? Create(string kind)
     {
-        if (!string.Equals(kind, "gitlab", StringComparison.OrdinalIgnoreCase))
+        var normalized = kind.Trim().ToLowerInvariant();
+        if (!_config.Scm.Providers.TryGetValue(normalized, out var provider))
         {
             return null;
         }
 
-        if (!_config.Scm.Providers.TryGetValue("gitlab", out var provider))
-        {
-            return null;
-        }
-
-        var http = _httpClientFactory.CreateClient("gitlab");
-        http.BaseAddress = new Uri(provider.BaseUrl.TrimEnd('/') + "/api/v4/");
+        var http = _httpClientFactory.CreateClient(normalized);
         http.Timeout = TimeSpan.FromSeconds(60);
-        return new GitLabScmProvider(http, provider, _secrets, _loggerFactory.CreateLogger<GitLabScmProvider>());
+        var baseUrl = provider.BaseUrl.TrimEnd('/');
+
+        switch (normalized)
+        {
+            case "gitlab":
+                var api = string.IsNullOrWhiteSpace(provider.Api) ? "api/v4" : provider.Api.Trim('/');
+                if (!api.StartsWith("api/", StringComparison.OrdinalIgnoreCase))
+                {
+                    api = "api/" + api;
+                }
+
+                http.BaseAddress = new Uri(baseUrl + "/" + api + "/");
+                return new GitLabScmProvider(http, provider, _secrets, _loggerFactory.CreateLogger<GitLabScmProvider>());
+
+            case "github":
+                http.BaseAddress = new Uri(
+                    baseUrl.Contains("github.com", StringComparison.OrdinalIgnoreCase)
+                        ? "https://api.github.com/"
+                        : baseUrl + "/api/v3/");
+                return new GitHubScmProvider(http, provider, _secrets, _loggerFactory.CreateLogger<GitHubScmProvider>());
+
+            case "gitee":
+                http.BaseAddress = new Uri(baseUrl + "/api/v5/");
+                return new GiteeScmProvider(http, provider, _secrets, _loggerFactory.CreateLogger<GiteeScmProvider>());
+
+            default:
+                return null;
+        }
     }
 }

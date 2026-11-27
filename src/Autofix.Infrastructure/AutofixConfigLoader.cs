@@ -194,7 +194,7 @@ public static class AutofixConfigLoader
         config.Server ??= new ServerConfig();
         config.Agents ??= new AgentConfig();
         config.Repos ??= new List<RepoConfig>();
-        config.Scm.Providers ??= new Dictionary<string, GitLabProviderConfig>();
+        config.Scm.Providers ??= new Dictionary<string, ScmProviderConfig>();
         config.Execution.Fallback ??= new FallbackConfig();
         config.Publish.Approval ??= new ApprovalConfig();
         config.Delivery.Merge ??= new MergePolicyConfig();
@@ -205,7 +205,7 @@ public static class AutofixConfigLoader
 
         if (config.Scm.Providers.Count == 0)
         {
-            config.Scm.Providers["gitlab"] = new GitLabProviderConfig();
+            config.Scm.Providers["gitlab"] = new ScmProviderConfig();
         }
 
         foreach (var repo in config.Repos)

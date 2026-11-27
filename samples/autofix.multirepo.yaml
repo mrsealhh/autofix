@@ -48,6 +48,12 @@ scm:
         ho/web: secret:gitlab-ho-web
         ho/h5: secret:gitlab-token-h5
       webhookSecretRef: secret:gitlab-hook-secret
+    github:
+      baseUrl: https://github.com
+      tokenRef: secret:github-bot
+    gitee:
+      baseUrl: https://gitee.com
+      tokenRef: secret:gitee-bot
 
 delivery:
   merge:

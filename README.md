@@ -18,7 +18,8 @@
 - **隔离执行**：git worktree + bootstrap + `.autofix` 结果契约。
 - **平台验证**：构建/测试/lint/security 命令，日志落盘，失败回灌任务。
 - **提交**：平台执行 commit（带 `Task-Id/Run-Id/Agent` trailer）；无远端时保留本地提交。
-- **GitLab MR**：`IScmProvider` 抽象 + GitLab 实现（token 缺失时跳过并保留本地提交）。
+- **SCM Provider**：GitLab MR / GitHub PR / Gitee PR，统一创建评审、评论、合并、检查状态。
+- **GitLab MR**：token 缺失时跳过并保留本地提交。
 - **自动合并策略**：风险评分 + 受保护路径/迁移/依赖硬阻断；命中后转人工。
 - **Assisted Publish**：Ed25519 签名发布单 + Skill 哈希校验 + 部署机执行 + 健康检查 + 结果回传。
 - **GitLab Webhook**：MR 合并事件回写任务状态（Token 校验 + 常量时间比较）。
@@ -231,7 +232,7 @@ web 看板：src/Autofix.Server/wwwroot/index.html
   -OutputConfigPath .\autofix.gitlab.yaml
 ```
 
-详见 [docs/gitlab-bot-setup.md](docs/gitlab-bot-setup.md)；实施状态与验证记录见 [docs/IMPLEMENTATION-STATUS.md](docs/IMPLEMENTATION-STATUS.md)。
+详见 [docs/gitlab-bot-setup.md](docs/gitlab-bot-setup.md)、[docs/scm-providers.md](docs/scm-providers.md)；实施状态与验证记录见 [docs/IMPLEMENTATION-STATUS.md](docs/IMPLEMENTATION-STATUS.md)。
 
 ## MCP Server
 

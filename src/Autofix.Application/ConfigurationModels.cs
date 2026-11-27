@@ -76,10 +76,10 @@ public sealed class ModuleConfig
 public sealed class ScmConfig
 {
     public string Default { get; set; } = "gitlab";
-    public Dictionary<string, GitLabProviderConfig> Providers { get; set; } = new();
+    public Dictionary<string, ScmProviderConfig> Providers { get; set; } = new();
 }
 
-public sealed class GitLabProviderConfig
+public sealed class ScmProviderConfig
 {
     public string BaseUrl { get; set; } = "https://gitlab.com";
     public string Api { get; set; } = "v4";

@@ -19,7 +19,7 @@
 | 隔离执行 | 完成 | git worktree + bootstrap + `.autofix` 结果契约 |
 | 平台验证 | 完成 | build/test/lint/security；日志落盘；失败回灌 |
 | 提交 | 完成 | 平台 commit + trailers；无远端保留本地提交 |
-| Merge Request | 完成 | GitLab Provider；token 缺失时跳过并保留本地提交 |
+| Merge Request | 完成 | GitLab / GitHub / Gitee Provider；token 缺失时跳过并保留本地提交 |
 | 自动合并策略 | 完成 | 风险评分、受保护路径/迁移/依赖阻断、人工兜底 |
 | Assisted Publish | 完成 | Ed25519 签名发布单 + Skill 哈希 + 部署机执行 + 健康检查 |
 | 发布单防重 | 完成 | 部署机 `.executed` 标记，需 `--force` 才能重跑 |
@@ -93,7 +93,7 @@ dotnet run --project src/Autofix.Cli -- publish execute --order order.json
 
 ## 4. 尚未完成（下一阶段）
 
-1. **真实 GitLab 联调**：远程 Runner 已有 MR 创建逻辑，但本机无 GitLab 实例，未验证真实 MR/合并/发布。
+1. **真实 SCM 联调**：GitLab/GitHub/Gitee Provider 已实现，但本机无实例，未验证真实 MR/PR/合并/Webhook。
 2. **正式 EF Migrations**：目前 `EnsureCreated`，生产前切 Migrations。
 3. **真实 PostgreSQL/Compose 联调**：本机无 Docker/psql；Provider 与 Compose 已写好但未实测。
 4. **SignalR 实时流**：看板目前轮询。
