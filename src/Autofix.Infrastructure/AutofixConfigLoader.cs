@@ -103,6 +103,11 @@ public static class AutofixConfigLoader
                 UseFake = true,
                 DefaultAgent = "fake",
                 TimeoutMinutes = 10
+            },
+            Publish = new PublishConfig
+            {
+                Mode = "assisted",
+                Approval = new ApprovalConfig { Default = "none" }
             }
         };
         Normalize(config);

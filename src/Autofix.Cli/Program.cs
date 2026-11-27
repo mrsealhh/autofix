@@ -254,6 +254,15 @@ static async Task RunPublishCommandAsync(string[] args, string server, string? t
         return;
     }
 
+    if (action == "approve")
+    {
+        var id = ParseGuid(args.ElementAtOrDefault(1));
+        using var response = await http.PostAsJsonAsync($"/api/publish-orders/{id}/approve", new { });
+        var body = await response.Content.ReadAsStringAsync();
+        Console.WriteLine(response.IsSuccessStatusCode ? body : $"Approve failed: {(int)response.StatusCode} {body}");
+        return;
+    }
+
     if (action == "prepare")
     {
         var taskId = ParseGuid(args.ElementAtOrDefault(1));
@@ -554,7 +563,7 @@ static void PrintHelp()
       autofix task answer <id> --text "..."
       autofix offer list|accept <id>
       autofix runner list|register --name ... [--workspace ...] [--owner ...]
-      autofix publish list|show <id>|prepare <taskId> [--skill publish-demo] [--output order.json]
+      autofix publish list|show <id>|approve <id>|prepare <taskId> [--skill publish-demo] [--output order.json]
       autofix publish execute --order order.json [--offline] [--force]
       autofix gitlab doctor [--config autofix.yaml]
       autofix config

@@ -71,6 +71,9 @@ public sealed class PublishOrderView
     public string KeyId { get; set; } = string.Empty;
     public DateTimeOffset ExpiresAt { get; set; }
     public Domain.PublishOrderStatus Status { get; set; }
+    public bool RequiresApproval { get; set; }
+    public string? ApprovedBy { get; set; }
+    public DateTimeOffset? ApprovedAt { get; set; }
 }
 
 public sealed class ExecutePublishOrderRequest

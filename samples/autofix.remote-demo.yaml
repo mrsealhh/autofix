@@ -32,6 +32,8 @@ delivery:
 publish:
   mode: assisted
   defaultSkill: publish-noop
+  approval:
+    default: none
 
 repos:
   - id: demo

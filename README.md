@@ -149,6 +149,8 @@ dotnet run --project src/Autofix.Cli -- publish execute --order order.json --off
 - CLI 校验 `skill.hash`，防止部署机上的 Skill 被篡改。
 - 执行后本机写 `.executed` 标记，重复执行需 `--force`。
 - 服务端在 `POST /api/publish-orders/{id}/result` 后独立做健康检查，通过才标记 Verified。
+- 同一项目/环境同时只允许一个待执行发布单（环境锁）。
+- `publish.approval.default` 不是 `none` 时，需先 `autofix publish approve <orderId>` 才能执行。
 - 示例 Skill：`skills/publish-demo`（Windows）、`skills/publish-demo-linux`（Linux）、`skills/publish-noop`（测试）。
 
 自动策略在 `autofix.yaml`：

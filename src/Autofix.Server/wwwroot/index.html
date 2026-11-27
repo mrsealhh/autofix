@@ -231,6 +231,7 @@ function renderOrders() {
         <span>${escapeHtml(order.project)} / ${escapeHtml(order.env)} / ${escapeHtml(order.platform)}</span>
         <span>expires ${new Date(order.expiresAt).toLocaleString()}</span>
         <span>${short(order.orderId)}</span>
+        ${order.requiresApproval ? `<span class="badge">approval: ${escapeHtml(order.approvedBy || 'pending')}</span>` : ''}
       </div>
     </div>
   `).join('');

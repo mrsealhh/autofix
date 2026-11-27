@@ -22,6 +22,7 @@
 | Merge Request | 完成 | GitLab / GitHub / Gitee Provider；token 缺失时跳过并保留本地提交 |
 | 自动合并策略 | 完成 | 风险评分、受保护路径/迁移/依赖阻断、人工兜底 |
 | Assisted Publish | 完成 | Ed25519 签名发布单 + Skill 哈希 + 部署机执行 + 健康检查 |
+| 发布安全 | 完成 | 环境锁（同环境单发布单）+ 人工审批拦截（`publish approve`） |
 | 发布单防重 | 完成 | 部署机 `.executed` 标记，需 `--force` 才能重跑 |
 | GitLab Webhook | 完成 | MR 合并事件回写任务状态；Token 常量时间校验 |
 | NeedsInput 闭环 | 完成 | Agent 提问 → 任务 NeedsInput → 人工回答 → 重新 Offer → 继续执行 |
@@ -98,7 +99,7 @@ dotnet run --project src/Autofix.Cli -- publish execute --order order.json
 3. **真实 PostgreSQL/Compose 联调**：本机无 Docker/psql；Provider 与 Compose 已写好但未实测。
 4. **SignalR 实时流**：看板目前轮询。
 5. **会话级 Resume**：NeedsInput 回答会重新生成 Offer/新 Run，复用本机 worktree，但不保证续接原 Agent 会话（可在后续接 `--resume`/session affinity）。
-6. **发布环境锁/批量窗口/回滚单**：数据结构已预留，流程未完整实现。
+6. **发布批量窗口/回滚单**：环境锁与审批已实现；批量发布窗口、自动回滚单仍待实现。
 7. **RBAC/SSO**：已支持多用户 Token + 角色门禁；仍需接 OIDC/SSO 和项目级成员表。
 8. **Worktree 清理策略**：当前保留，需按保留天数/磁盘配额回收。
 9. **移动端发布**：仅预留平台/审批字段，未接 APK/TestFlight。

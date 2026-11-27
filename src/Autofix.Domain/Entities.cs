@@ -293,6 +293,9 @@ public sealed class PublishOrder
     public string Signature { get; set; } = string.Empty;
     public DateTimeOffset ExpiresAt { get; set; } = DateTimeOffset.UtcNow.AddHours(24);
     public PublishOrderStatus Status { get; set; } = PublishOrderStatus.Ready;
+    public bool RequiresApproval { get; set; }
+    public string? ApprovedBy { get; set; }
+    public DateTimeOffset? ApprovedAt { get; set; }
     public string? ExecutedBy { get; set; }
     public DateTimeOffset? ExecutedAt { get; set; }
     public string? LogRef { get; set; }

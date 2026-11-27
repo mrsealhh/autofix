@@ -74,6 +74,27 @@ public sealed class ReleaseService
         var changeSets = await _db.ChangeSets.Where(c => taskRepoIds.Contains(c.TaskRepoId)).ToListAsync(cancellationToken);
         var pullRequests = await _db.PullRequests.Where(p => taskRepoIds.Contains(p.TaskRepoId)).ToListAsync(cancellationToken);
 
+        var releaseIdsInFlight = await _db.Releases
+            .Where(r => r.ProjectId == task.ProjectId &&
+                        r.Env == request.Env &&
+                        (r.Status == ReleaseStatus.OrderReady || r.Status == ReleaseStatus.Executing))
+            .Select(r => r.Id)
+            .ToListAsync(cancellationToken);
+        var environmentBusy = await _db.PublishOrders.AnyAsync(
+            o => releaseIdsInFlight.Contains(o.ReleaseId) &&
+                 (o.Status == PublishOrderStatus.Ready || o.Status == PublishOrderStatus.Executing) &&
+                 o.ExpiresAt > _clock.UtcNow,
+            cancellationToken);
+        if (environmentBusy)
+        {
+            throw new InvalidOperationException($"Environment '{request.Env}' already has a pending publish order.");
+        }
+
+        var approvalMode = _config.Publish.Approval.Overrides.TryGetValue(request.Env, out var overrideMode)
+            ? overrideMode
+            : _config.Publish.Approval.Default;
+        var requiresApproval = !string.Equals(approvalMode, "none", StringComparison.OrdinalIgnoreCase);
+
         var releaseId = Guid.NewGuid();
         var orderId = Guid.NewGuid();
         var expiresAt = _clock.UtcNow.AddHours(Math.Max(1, _config.Publish.OrderTtlHours));
@@ -145,7 +166,8 @@ public sealed class ReleaseService
             PayloadJson = payloadJson,
             Signature = signature,
             ExpiresAt = expiresAt,
-            Status = PublishOrderStatus.Ready
+            Status = PublishOrderStatus.Ready,
+            RequiresApproval = requiresApproval
         };
         _db.Releases.Add(release);
         _db.PublishOrders.Add(order);
@@ -223,6 +245,11 @@ public sealed class ReleaseService
         if (order.Status is not (PublishOrderStatus.Ready or PublishOrderStatus.Executing))
         {
             throw new InvalidOperationException($"Publish order is not open; current status is {order.Status}.");
+        }
+
+        if (order.RequiresApproval && order.ApprovedAt is null)
+        {
+            throw new InvalidOperationException("Publish order requires approval before execution.");
         }
 
         if (order.ExpiresAt <= _clock.UtcNow)
@@ -308,8 +335,41 @@ public sealed class ReleaseService
             PublicKeyBase64 = _signer.PublicKeyBase64,
             KeyId = _signer.KeyId,
             ExpiresAt = order.ExpiresAt,
-            Status = order.Status
+            Status = order.Status,
+            RequiresApproval = order.RequiresApproval,
+            ApprovedBy = order.ApprovedBy,
+            ApprovedAt = order.ApprovedAt
         };
+    }
+
+    public async Task<PublishOrderView> ApproveAsync(
+        Guid orderId,
+        string approver,
+        CancellationToken cancellationToken = default)
+    {
+        var order = await _db.PublishOrders.FirstOrDefaultAsync(o => o.Id == orderId, cancellationToken)
+            ?? throw new InvalidOperationException("Publish order not found.");
+
+        if (order.Status is not (PublishOrderStatus.Ready or PublishOrderStatus.Executing))
+        {
+            throw new InvalidOperationException($"Publish order is not open; current status is {order.Status}.");
+        }
+
+        order.ApprovedBy = approver;
+        order.ApprovedAt = _clock.UtcNow;
+
+        var release = await _db.Releases.FirstOrDefaultAsync(r => r.Id == order.ReleaseId, cancellationToken);
+        var project = release is null ? null : await _db.Projects.FirstOrDefaultAsync(p => p.Id == release.ProjectId, cancellationToken);
+
+        _notifications.Queue("publish.approved", null, order.SkillId, new
+        {
+            orderId = order.Id,
+            releaseId = order.ReleaseId,
+            approver
+        });
+        _audit.Add(ActorType.User, approver, "publish.approved", order.Id.ToString(), null, new { order.RequiresApproval });
+        await _db.SaveChangesAsync(cancellationToken);
+        return ToView(order, release, project?.Key ?? string.Empty);
     }
 }
 

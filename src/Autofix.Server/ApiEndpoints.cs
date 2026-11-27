@@ -380,6 +380,22 @@ public static class ApiEndpoints
             return order is null ? Results.NotFound() : Results.Ok(order);
         });
 
+        app.MapPost("/api/publish-orders/{id:guid}/approve", async (
+            Guid id,
+            HttpContext http,
+            ReleaseService releases,
+            CancellationToken ct) =>
+        {
+            var forbidden = RequireRole(http, "Admin", "Maintainer");
+            if (forbidden is not null)
+            {
+                return forbidden;
+            }
+
+            var order = await releases.ApproveAsync(id, GetActor(http), ct);
+            return Results.Ok(order);
+        });
+
         app.MapPost("/api/publish-orders/{id:guid}/result", async (
             Guid id,
             ExecutePublishOrderRequest request,

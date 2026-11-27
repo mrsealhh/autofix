@@ -341,6 +341,12 @@ namespace Autofix.Infrastructure.Migrations.Postgres
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<DateTimeOffset?>("ApprovedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ApprovedBy")
+                        .HasColumnType("text");
+
                     b.Property<string>("Env")
                         .IsRequired()
                         .HasColumnType("text");
@@ -367,6 +373,9 @@ namespace Autofix.Infrastructure.Migrations.Postgres
 
                     b.Property<Guid>("ReleaseId")
                         .HasColumnType("uuid");
+
+                    b.Property<bool>("RequiresApproval")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("Signature")
                         .IsRequired()
