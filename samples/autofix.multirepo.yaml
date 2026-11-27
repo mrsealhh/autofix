@@ -27,6 +27,19 @@ server:
   publicBaseUrl: http://localhost:5080
   executionMode: local
   apiToken: ""
+  users:
+    - name: zhangsan
+      email: zhangsan@example.com
+      role: Maintainer
+      tokenRef: secret:user-zhangsan
+    - name: wangwu
+      email: wangwu@example.com
+      role: Developer
+      tokenRef: secret:user-wangwu
+    - name: viewer
+      email: viewer@example.com
+      role: Viewer
+      tokenRef: secret:user-viewer
 
 agents:
   useFake: false

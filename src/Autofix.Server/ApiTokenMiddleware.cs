@@ -6,19 +6,29 @@ public sealed class ApiTokenMiddleware
 {
     private readonly RequestDelegate _next;
     private readonly AutofixConfig _config;
+    private readonly Dictionary<string, AutofixUser> _users;
 
-    public ApiTokenMiddleware(RequestDelegate next, AutofixConfig config)
+    public ApiTokenMiddleware(RequestDelegate next, AutofixConfig config, ISecretStore secrets)
     {
         _next = next;
         _config = config;
+        _users = new Dictionary<string, AutofixUser>(StringComparer.Ordinal);
+        foreach (var user in config.Server.Users ?? new List<ApiUserConfig>())
+        {
+            var token = !string.IsNullOrWhiteSpace(user.Token)
+                ? user.Token
+                : (string.IsNullOrWhiteSpace(user.TokenRef) ? null : secrets.Get(user.TokenRef));
+            if (!string.IsNullOrWhiteSpace(token))
+            {
+                _users[token!] = new AutofixUser(user.Name, user.Email, user.Role);
+            }
+        }
     }
 
     public async Task InvokeAsync(HttpContext context)
     {
-        if (string.IsNullOrWhiteSpace(_config.Server.ApiToken) ||
-            !context.Request.Path.StartsWithSegments("/api") ||
-            context.Request.Path.StartsWithSegments("/api/hooks") ||
-            context.Request.Path.StartsWithSegments("/healthz"))
+        if (!context.Request.Path.StartsWithSegments("/api") ||
+            context.Request.Path.StartsWithSegments("/api/hooks"))
         {
             await _next(context);
             return;
@@ -35,11 +45,30 @@ public sealed class ApiTokenMiddleware
             }
         }
 
-        if (!string.Equals(provided, _config.Server.ApiToken, StringComparison.Ordinal))
+        if (_users.Count > 0)
         {
-            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-            await context.Response.WriteAsJsonAsync(new { error = "invalid or missing API token" });
+            if (string.IsNullOrWhiteSpace(provided) || !_users.TryGetValue(provided, out var user))
+            {
+                context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                await context.Response.WriteAsJsonAsync(new { error = "invalid or missing API token" });
+                return;
+            }
+
+            context.Items["autofix.user"] = user;
+            await _next(context);
             return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(_config.Server.ApiToken))
+        {
+            if (!string.Equals(provided, _config.Server.ApiToken, StringComparison.Ordinal))
+            {
+                context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                await context.Response.WriteAsJsonAsync(new { error = "invalid or missing API token" });
+                return;
+            }
+
+            context.Items["autofix.user"] = new AutofixUser("api", string.Empty, "Admin");
         }
 
         await _next(context);

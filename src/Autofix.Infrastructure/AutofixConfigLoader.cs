@@ -199,9 +199,11 @@ public static class AutofixConfigLoader
         config.Publish.Approval ??= new ApprovalConfig();
         config.Delivery.Merge ??= new MergePolicyConfig();
         config.Delivery.Publish ??= new PublishPolicyConfig();
+        config.Delivery.Publish.Approval ??= new ApprovalConfig();
         config.Delivery.Merge.Limits ??= new LimitsConfig();
         config.Project.Owners ??= new List<string>();
         config.Project.Members ??= new List<MemberConfig>();
+        config.Server.Users ??= new List<ApiUserConfig>();
 
         if (config.Scm.Providers.Count == 0)
         {

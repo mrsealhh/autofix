@@ -18,6 +18,13 @@ public static class ApiEndpoints
             utc = DateTimeOffset.UtcNow
         }));
 
+        app.MapGet("/api/me", (HttpContext http) =>
+        {
+            var user = http.Items["autofix.user"] as AutofixUser
+                ?? new AutofixUser("anonymous", string.Empty, "Admin");
+            return Results.Ok(user);
+        });
+
         app.MapGet("/api/config", (AutofixConfig config) => Results.Ok(new
         {
             project = new { config.Project.Key, config.Project.Name },
@@ -59,9 +66,16 @@ public static class ApiEndpoints
 
         app.MapPost("/api/requirements", async (
             CreateRequirementRequest request,
+            HttpContext http,
             TaskService tasks,
             CancellationToken ct) =>
         {
+            var forbidden = RequireRole(http, "Admin", "Maintainer", "Developer");
+            if (forbidden is not null)
+            {
+                return forbidden;
+            }
+
             var task = await tasks.CreateFromRequirementAsync(request, ct);
             return Results.Created($"/api/tasks/{task.Id}", task);
         });
@@ -89,6 +103,12 @@ public static class ApiEndpoints
             AnswerService answers,
             CancellationToken ct) =>
         {
+            var forbidden = RequireRole(http, "Admin", "Maintainer", "Developer");
+            if (forbidden is not null)
+            {
+                return forbidden;
+            }
+
             var offer = await answers.AnswerAsync(id, request, GetActor(http), ct);
             return Results.Ok(offer);
         });
@@ -122,6 +142,12 @@ public static class ApiEndpoints
             OfferService offers,
             CancellationToken ct) =>
         {
+            var forbidden = RequireRole(http, "Admin", "Maintainer", "Developer");
+            if (forbidden is not null)
+            {
+                return forbidden;
+            }
+
             var actor = GetActor(http);
             var run = await offers.AcceptAsync(id, body?.UserId, actor, ct);
             return Results.Ok(run);
@@ -310,6 +336,12 @@ public static class ApiEndpoints
             HttpContext http,
             CancellationToken ct) =>
         {
+            var forbidden = RequireRole(http, "Admin", "Maintainer");
+            if (forbidden is not null)
+            {
+                return forbidden;
+            }
+
             var decision = await merge.MergeTaskAsync(id, GetActor(http), automatic: false, ct);
             return decision.Allowed ? Results.Ok(decision) : Results.BadRequest(decision);
         });
@@ -321,6 +353,12 @@ public static class ApiEndpoints
             ReleaseService releases,
             CancellationToken ct) =>
         {
+            var forbidden = RequireRole(http, "Admin", "Maintainer", "Developer");
+            if (forbidden is not null)
+            {
+                return forbidden;
+            }
+
             var order = await releases.PrepareAsync(id, request, GetActor(http), ct);
             return Results.Ok(order);
         });
@@ -349,6 +387,12 @@ public static class ApiEndpoints
             ReleaseService releases,
             CancellationToken ct) =>
         {
+            var forbidden = RequireRole(http, "Admin", "Maintainer", "Developer");
+            if (forbidden is not null)
+            {
+                return forbidden;
+            }
+
             var order = await releases.MarkExecutedAsync(id, request, GetActor(http), ct);
             return Results.Ok(order);
         });
@@ -454,9 +498,26 @@ public static class ApiEndpoints
 
     private static string GetActor(HttpContext http)
     {
+        if (http.Items["autofix.user"] is AutofixUser user)
+        {
+            return user.Name;
+        }
+
         return http.Request.Headers["X-Autofix-Actor"].FirstOrDefault()
             ?? http.User?.Identity?.Name
             ?? "api";
+    }
+
+    private static IResult? RequireRole(HttpContext http, params string[] roles)
+    {
+        if (http.Items["autofix.user"] is not AutofixUser user)
+        {
+            return null;
+        }
+
+        return roles.Any(role => string.Equals(role, user.Role, StringComparison.OrdinalIgnoreCase))
+            ? null
+            : Results.StatusCode(StatusCodes.Status403Forbidden);
     }
 
     private static bool FixedTimeEquals(string expected, string? provided)

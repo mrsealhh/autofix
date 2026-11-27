@@ -183,6 +183,8 @@ publish:
 |---|---|
 | `AUTOFIX_CONFIG` | 配置文件路径 |
 | `AUTOFIX_API_TOKEN` | CLI/Runner 调用 API 的令牌 |
+| `server.users[].tokenRef` | 团队成员 Token（`secret:user-xxx` → `AUTOFIX_SECRET_USER_XXX`） |
+| `server.users[].role` | Admin / Maintainer / Developer / Viewer |
 | `AUTOFIX_SECRETS` | JSON 字典形式的密钥（本地开发） |
 | `AUTOFIX_SECRET_*` | 单个密钥，如 `AUTOFIX_SECRET_GITLAB_BOT` |
 | `ASPNETCORE_URLS` | 监听地址 |
@@ -247,6 +249,24 @@ web 看板：src/Autofix.Server/wwwroot/index.html
 ```
 
 详见 [docs/gitlab-bot-setup.md](docs/gitlab-bot-setup.md)、[docs/scm-providers.md](docs/scm-providers.md)；实施状态与验证记录见 [docs/IMPLEMENTATION-STATUS.md](docs/IMPLEMENTATION-STATUS.md)。
+
+## 团队鉴权（最小 RBAC）
+
+`server.users` 配置多个成员 Token 后，`/api` 请求必须携带 `X-Autofix-Token`：
+
+```yaml
+server:
+  users:
+    - name: zhangsan
+      role: Maintainer
+      tokenRef: secret:user-zhangsan
+    - name: wangwu
+      role: Developer
+      tokenRef: secret:user-wangwu
+```
+
+角色门禁：合并/发布准备需要 Maintainer+；创建需求/接单/回答需要 Developer+；Viewer 只读。
+未配置 `users` 时退化为单 `apiToken` 或本地匿名模式。
 
 ## MCP Server
 

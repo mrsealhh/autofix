@@ -99,7 +99,7 @@ dotnet run --project src/Autofix.Cli -- publish execute --order order.json
 4. **SignalR 实时流**：看板目前轮询。
 5. **会话级 Resume**：NeedsInput 回答会重新生成 Offer/新 Run，复用本机 worktree，但不保证续接原 Agent 会话（可在后续接 `--resume`/session affinity）。
 6. **发布环境锁/批量窗口/回滚单**：数据结构已预留，流程未完整实现。
-7. **RBAC/SSO**：当前只有静态 API Token；团队多用户需补用户/角色/项目成员鉴权。
+7. **RBAC/SSO**：已支持多用户 Token + 角色门禁；仍需接 OIDC/SSO 和项目级成员表。
 8. **Worktree 清理策略**：当前保留，需按保留天数/磁盘配额回收。
 9. **移动端发布**：仅预留平台/审批字段，未接 APK/TestFlight。
 

@@ -146,7 +146,7 @@ public sealed class PublishPolicyConfig
 {
     public string Mode { get; set; } = "auto_after_merge";
     public List<string> Require { get; set; } = new() { "merged", "reviewVerdictAvailable", "healthCheckDefined" };
-    public string Approval { get; set; } = "none";
+    public ApprovalConfig Approval { get; set; } = new();
     public string BatchWindow { get; set; } = "10m";
 }
 
@@ -161,7 +161,19 @@ public sealed class ServerConfig
     public string NotificationWebhookUrl { get; set; } = string.Empty;
     public string SkillsDirectory { get; set; } = "skills";
     public string ReleaseKeyFile { get; set; } = "release-ed25519.key";
+    public List<ApiUserConfig> Users { get; set; } = new();
 }
+
+public sealed class ApiUserConfig
+{
+    public string Name { get; set; } = string.Empty;
+    public string Email { get; set; } = string.Empty;
+    public string Role { get; set; } = "Developer";
+    public string? TokenRef { get; set; }
+    public string? Token { get; set; }
+}
+
+public sealed record AutofixUser(string Name, string Email, string Role);
 
 public sealed class AgentConfig
 {
