@@ -1,0 +1,35 @@
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: autofix
+      POSTGRES_USER: autofix
+      POSTGRES_PASSWORD: autofix
+    volumes:
+      - autofix-pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U autofix"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  autofix:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    environment:
+      AUTOFIX_CONFIG: /config/autofix.yaml
+      ASPNETCORE_URLS: http://0.0.0.0:5080
+    volumes:
+      - ./autofix.postgres.yaml:/config/autofix.yaml:ro
+      - ../skills:/config/skills:ro
+      - autofix-data:/data
+    ports:
+      - "5080:5080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  autofix-pg:
+  autofix-data:

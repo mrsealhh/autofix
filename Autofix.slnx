@@ -1,0 +1,15 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Autofix.Agents/Autofix.Agents.csproj" />
+    <Project Path="src/Autofix.Application/Autofix.Application.csproj" />
+    <Project Path="src/Autofix.Cli/Autofix.Cli.csproj" />
+    <Project Path="src/Autofix.Domain/Autofix.Domain.csproj" />
+    <Project Path="src/Autofix.Infrastructure/Autofix.Infrastructure.csproj" />
+    <Project Path="src/Autofix.Mcp/Autofix.Mcp.csproj" />
+    <Project Path="src/Autofix.Runner/Autofix.Runner.csproj" />
+    <Project Path="src/Autofix.Server/Autofix.Server.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Autofix.Tests/Autofix.Tests.csproj" />
+  </Folder>
+</Solution>

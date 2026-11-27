@@ -1,0 +1,14 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>autofix-runner</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Autofix.Domain\Autofix.Domain.csproj" />
+    <ProjectReference Include="..\Autofix.Application\Autofix.Application.csproj" />
+    <ProjectReference Include="..\Autofix.Infrastructure\Autofix.Infrastructure.csproj" />
+    <ProjectReference Include="..\Autofix.Agents\Autofix.Agents.csproj" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.15" />
+  </ItemGroup>
+</Project>
+

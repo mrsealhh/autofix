@@ -1,0 +1,41 @@
+version: 3
+project:
+  key: DEMO
+  name: Autofix Demo
+  owners: [demo-owner]
+
+execution:
+  mode: owner
+  autoAccept: false
+  offerTtlMinutes: 30
+  maxConcurrentPerUser: 1
+  fallback: { to: none }
+
+publish:
+  mode: assisted
+  orderTtlHours: 24
+
+server:
+  databaseProvider: sqlite
+  connectionString: Data Source=autofix.db
+  publicBaseUrl: http://localhost:5080
+  executionMode: local
+  apiToken: ""
+
+agents:
+  useFake: true
+  defaultAgent: fake
+  timeoutMinutes: 10
+
+repos:
+  - id: demo
+    role: backend
+    stack: dotnet
+    platform: [windows, linux]
+    path: ./demo-repo
+    defaultBranch: main
+    modules:
+      - name: Demo
+        paths: ["**/*"]
+        owners: [demo-owner]
+        keywords: [demo, greeting]

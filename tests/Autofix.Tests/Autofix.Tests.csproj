@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Autofix.Domain\Autofix.Domain.csproj" />
+    <ProjectReference Include="..\..\src\Autofix.Application\Autofix.Application.csproj" />
+    <ProjectReference Include="..\..\src\Autofix.Infrastructure\Autofix.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\Autofix.Agents\Autofix.Agents.csproj" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
+  </ItemGroup>
+</Project>

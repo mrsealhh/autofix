@@ -1,0 +1,117 @@
+using Autofix.Domain;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+
+namespace Autofix.Application;
+
+public sealed class MergeService
+{
+    private readonly IAutofixDbContext _db;
+    private readonly AutofixConfig _config;
+    private readonly MergePolicyService _policy;
+    private readonly IScmProviderFactory _scmFactory;
+    private readonly NotificationService _notifications;
+    private readonly AuditService _audit;
+    private readonly IClock _clock;
+    private readonly ILogger<MergeService> _logger;
+
+    public MergeService(
+        IAutofixDbContext db,
+        AutofixConfig config,
+        MergePolicyService policy,
+        IScmProviderFactory scmFactory,
+        NotificationService notifications,
+        AuditService audit,
+        IClock clock,
+        ILogger<MergeService> logger)
+    {
+        _db = db;
+        _config = config;
+        _policy = policy;
+        _scmFactory = scmFactory;
+        _notifications = notifications;
+        _audit = audit;
+        _clock = clock;
+        _logger = logger;
+    }
+
+    public async Task<MergePolicyView> MergeTaskAsync(
+        Guid taskId,
+        string actor,
+        bool automatic,
+        CancellationToken cancellationToken = default)
+    {
+        var decision = await _policy.EvaluateAsync(taskId, cancellationToken);
+        if (!decision.Allowed)
+        {
+            return decision;
+        }
+
+        var task = await _db.Tasks
+            .Include(t => t.TaskRepos).ThenInclude(r => r.Repo)
+            .FirstOrDefaultAsync(t => t.Id == taskId, cancellationToken)
+            ?? throw new InvalidOperationException("Task not found.");
+
+        var taskRepoIds = task.TaskRepos.Select(r => r.Id).ToArray();
+        var pullRequests = await _db.PullRequests.Where(p => taskRepoIds.Contains(p.TaskRepoId)).ToListAsync(cancellationToken);
+        var scm = _scmFactory.Create(_config.Scm.Default);
+
+        if (scm is null && pullRequests.Count > 0)
+        {
+            decision.Allowed = false;
+            decision.Blockers.Add("no SCM provider configured");
+            return decision;
+        }
+
+        var merged = 0;
+        foreach (var taskRepo in task.TaskRepos)
+        {
+            var pr = pullRequests.FirstOrDefault(p => p.TaskRepoId == taskRepo.Id);
+            if (pr is null || string.IsNullOrWhiteSpace(taskRepo.Repo?.ScmProject) || scm is null)
+            {
+                continue;
+            }
+
+            var change = await _db.ChangeSets.FirstOrDefaultAsync(c => c.TaskRepoId == taskRepo.Id, cancellationToken);
+            await scm.MergeAsync(taskRepo.Repo!.ScmProject!, pr.Number, change?.CommitSha, cancellationToken);
+            taskRepo.Status = TaskRepoStatus.Merged;
+            pr.State = "merged";
+            merged++;
+        }
+
+        task.Status = TaskLifecycleStatus.Merged;
+        task.UpdatedAt = _clock.UtcNow;
+
+        // Local-only repos (no remote/PR) still represent a merged task in the
+        // assisted-publish flow; keep the UI consistent with the task status.
+        if (pullRequests.Count == 0)
+        {
+            foreach (var taskRepo in task.TaskRepos)
+            {
+                if (taskRepo.Status == TaskRepoStatus.ReadyToMerge)
+                {
+                    taskRepo.Status = TaskRepoStatus.Merged;
+                }
+            }
+        }
+
+        _notifications.Queue("task.merged", null, task.Title, new
+        {
+            taskId = task.Id,
+            actor,
+            automatic,
+            mergedPullRequests = merged
+        });
+        _audit.Add(automatic ? ActorType.System : ActorType.User, actor, "task.merged", task.Id.ToString(), null, new
+        {
+            automatic,
+            score = decision.Score,
+            reasons = decision.Reasons,
+            merged
+        });
+
+        await _db.SaveChangesAsync(cancellationToken);
+        _logger.LogInformation("Task {TaskId} merged by {Actor} (automatic={Automatic}, PRs={Merged}).", task.Id, actor, automatic, merged);
+        return decision;
+    }
+}

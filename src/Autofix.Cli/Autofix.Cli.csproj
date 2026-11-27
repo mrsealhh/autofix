@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>autofix</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Autofix.Domain\Autofix.Domain.csproj" />
+    <ProjectReference Include="..\Autofix.Application\Autofix.Application.csproj" />
+    <ProjectReference Include="..\Autofix.Infrastructure\Autofix.Infrastructure.csproj" />
+    <ProjectReference Include="..\Autofix.Agents\Autofix.Agents.csproj" />
+  </ItemGroup>
+</Project>

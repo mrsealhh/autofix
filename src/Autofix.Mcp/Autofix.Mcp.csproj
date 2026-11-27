@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\Autofix.Domain\Autofix.Domain.csproj" />
+    <ProjectReference Include="..\Autofix.Application\Autofix.Application.csproj" />
+  </ItemGroup>
+</Project>

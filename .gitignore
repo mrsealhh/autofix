@@ -55,3 +55,14 @@ CodeCoverage/
 *.VisualState.xml
 TestResult.xml
 nunit-*.xml
+
+# Autofix runtime
+autofix.db
+autofix.db-*
+data/
+test-repo/
+demo-repo/
+logs/
+.autofix/
+*.autofix.local
+

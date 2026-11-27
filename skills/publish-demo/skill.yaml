@@ -1,0 +1,12 @@
+id: publish-demo
+version: 1.0.0
+kind: pipeline
+platforms: [windows]
+steps:
+  - id: marker
+    run: scripts/publish.ps1
+    timeoutMinutes: 5
+    args: ["--release", "{releaseId}"]
+postconditions:
+  - url: http://localhost:5080/healthz
+    expectStatus: 200

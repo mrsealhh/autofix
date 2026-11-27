@@ -1,0 +1,11 @@
+**/bin
+**/obj
+**/node_modules
+.git
+.gitignore
+data
+demo-repo
+test-repo
+autofix.db
+autofix.db-*
+publish-*.log

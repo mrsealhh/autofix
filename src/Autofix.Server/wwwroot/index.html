@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Autofix</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: #121a2e;
+      --panel-2: #17213a;
+      --line: #24304d;
+      --text: #e7ecf7;
+      --muted: #8d9bb8;
+      --accent: #5b8cff;
+      --green: #35c48b;
+      --yellow: #e8b84b;
+      --red: #ef6363;
+      --purple: #a78bfa;
+      --radius: 12px;
+      font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: radial-gradient(1200px 600px at 20% -10%, #1a2a52 0%, var(--bg) 55%); color: var(--text); min-height: 100vh; }
+    header { position: sticky; top: 0; z-index: 5; backdrop-filter: blur(10px); background: rgba(11,16,32,.82); border-bottom: 1px solid var(--line); }
+    .bar { max-width: 1400px; margin: 0 auto; padding: 14px 20px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+    .brand { font-weight: 800; letter-spacing: .3px; font-size: 18px; }
+    .brand span { color: var(--accent); }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); display: inline-block; margin-right: 6px; }
+    .spacer { flex: 1; }
+    input, button, select { font: inherit; }
+    input { background: var(--panel); border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 8px 10px; min-width: 220px; }
+    button { background: var(--panel-2); border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 8px 12px; cursor: pointer; }
+    button:hover { border-color: var(--accent); }
+    button.primary { background: linear-gradient(180deg, #6d9bff, #4b7bec); border: none; color: white; font-weight: 600; }
+    button.good { background: #123f31; border-color: #1d6b51; color: #b8f5dc; }
+    button.bad { background: #3a1a22; border-color: #6b2a35; color: #ffc9d1; }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    main { max-width: 1400px; margin: 0 auto; padding: 20px; display: grid; grid-template-columns: 1.35fr .9fr; gap: 18px; }
+    @media (max-width: 1000px) { main { grid-template-columns: 1fr; } }
+    .card { background: linear-gradient(180deg, rgba(23,33,58,.96), rgba(18,26,46,.96)); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+    .card h2 { margin: 0; padding: 14px 16px; font-size: 14px; letter-spacing: .4px; color: var(--muted); text-transform: uppercase; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 8px; }
+    .card h2 .count { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; font-size: 11px; color: var(--text); }
+    .list { max-height: 62vh; overflow: auto; }
+    .row { padding: 12px 16px; border-bottom: 1px solid rgba(36,48,77,.55); cursor: pointer; }
+    .row:last-child { border-bottom: none; }
+    .row:hover { background: rgba(91,140,255,.06); }
+    .row.active { background: rgba(91,140,255,.12); }
+    .row .title { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+    .row .meta { color: var(--muted); font-size: 12px; margin-top: 4px; display: flex; gap: 10px; flex-wrap: wrap; }
+    .badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); white-space: nowrap; }
+    .s-Review, .s-ReadyToMerge, .s-Done, .s-Merged, .s-Verified { color: #b8f5dc; border-color: #1d6b51; background: #123f31; }
+    .s-Running, .s-Accepted, .s-Offered, .s-Deploying { color: #ffe6a8; border-color: #6b5520; background: #3a2f12; }
+    .s-Failed, .s-Cancelled, .s-Declined, .s-Expired { color: #ffc9d1; border-color: #6b2a35; background: #3a1a22; }
+    .s-Queued, .s-Pending, .s-Triaged, .s-Planned { color: #cfd9f5; }
+    .detail { padding: 16px; border-top: 1px solid var(--line); background: rgba(11,16,32,.45); }
+    .detail h3 { margin: 0 0 8px; font-size: 16px; }
+    .kv { display: grid; grid-template-columns: 120px 1fr; gap: 6px 10px; font-size: 13px; }
+    .kv .k { color: var(--muted); }
+    .repo { border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin-top: 10px; background: var(--panel); }
+    .repo .branch { color: var(--muted); font-size: 12px; word-break: break-all; }
+    .events { margin-top: 10px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; color: #c9d6f2; }
+    .event { padding: 4px 0; border-bottom: 1px dashed rgba(36,48,77,.55); }
+    .empty { padding: 18px 16px; color: var(--muted); font-size: 13px; }
+    .toast { position: fixed; right: 20px; bottom: 20px; background: var(--panel-2); border: 1px solid var(--line); padding: 10px 14px; border-radius: 10px; max-width: 420px; box-shadow: 0 12px 30px rgba(0,0,0,.35); display: none; }
+    .toast.show { display: block; }
+    .toast.error { border-color: #6b2a35; color: #ffc9d1; }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+    .toolbar { display: flex; gap: 8px; }
+    .pill { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 3px 9px; }
+  </style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <div class="brand">Auto<span>fix</span></div>
+    <span class="pill"><span class="dot"></span><span id="health">connecting…</span></span>
+    <span class="pill" id="mode">local</span>
+    <div class="spacer"></div>
+    <input id="apiToken" placeholder="API token (optional)" />
+    <button class="primary" id="demoBtn">Run demo</button>
+    <button id="refreshBtn">Refresh</button>
+  </div>
+</header>
+
+<main>
+  <section class="card">
+    <h2>Tasks <span class="count" id="taskCount">0</span></h2>
+    <div class="list" id="tasks"></div>
+    <div class="detail" id="detail" style="display:none"></div>
+  </section>
+
+  <section style="display:grid; gap:18px;">
+    <div class="card">
+      <h2>Offers <span class="count" id="offerCount">0</span></h2>
+      <div class="list" id="offers" style="max-height:30vh"></div>
+    </div>
+    <div class="card">
+      <h2>Runners <span class="count" id="runnerCount">0</span></h2>
+      <div class="list" id="runners" style="max-height:22vh"></div>
+    </div>
+    <div class="card">
+      <h2>Publish orders <span class="count" id="orderCount">0</span></h2>
+      <div class="list" id="orders" style="max-height:22vh"></div>
+    </div>
+    <div class="card">
+      <h2>Notifications <span class="count" id="notifCount">0</span></h2>
+      <div class="list" id="notifications" style="max-height:22vh"></div>
+    </div>
+  </section>
+</main>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const state = { tasks: [], offers: [], runners: [], orders: [], notifications: [], selectedTask: null };
+const $ = (id) => document.getElementById(id);
+
+function token() {
+  return localStorage.getItem('autofix.token') || '';
+}
+$('apiToken').value = token();
+$('apiToken').addEventListener('change', () => {
+  localStorage.setItem('autofix.token', $('apiToken').value.trim());
+  refresh();
+});
+
+function headers() {
+  const h = { 'Content-Type': 'application/json' };
+  if (token()) h['X-Autofix-Token'] = token();
+  return h;
+}
+
+async function api(path, options = {}) {
+  const response = await fetch(path, { ...options, headers: { ...headers(), ...(options.headers || {}) } });
+  const text = await response.text();
+  if (!response.ok) throw new Error(text || response.statusText);
+  return text ? JSON.parse(text) : null;
+}
+
+function toast(message, isError = false) {
+  const el = $('toast');
+  el.textContent = message;
+  el.className = 'toast show' + (isError ? ' error' : '');
+  clearTimeout(toast._timer);
+  toast._timer = setTimeout(() => { el.className = 'toast'; }, 4500);
+}
+
+function badge(text) {
+  return `<span class="badge s-${text}">${text}</span>`;
+}
+
+function short(id) { return id ? id.slice(0, 8) : ''; }
+
+function renderTasks() {
+  const root = $('tasks');
+  $('taskCount').textContent = state.tasks.length;
+  if (!state.tasks.length) {
+    root.innerHTML = '<div class="empty">No tasks yet. Click “Run demo”.</div>';
+    return;
+  }
+  root.innerHTML = state.tasks.map(task => `
+    <div class="row ${state.selectedTask === task.id ? 'active' : ''}" data-task="${task.id}">
+      <div class="title">${badge(task.status)} <span>${escapeHtml(task.title)}</span></div>
+      <div class="meta">
+        <span>${escapeHtml(task.projectKey)}</span>
+        ${task.moduleName ? `<span>${escapeHtml(task.moduleName)}</span>` : ''}
+        <span>${task.repos.length} repo(s)</span>
+        <span>${new Date(task.createdAt).toLocaleString()}</span>
+      </div>
+    </div>
+  `).join('');
+  root.querySelectorAll('[data-task]').forEach(el => el.addEventListener('click', () => showTask(el.dataset.task)));
+}
+
+function renderOffers() {
+  const root = $('offers');
+  $('offerCount').textContent = state.offers.length;
+  if (!state.offers.length) {
+    root.innerHTML = '<div class="empty">No open offers.</div>';
+    return;
+  }
+  root.innerHTML = state.offers.map(offer => `
+    <div class="row">
+      <div class="title">${badge(offer.status)} <span>${escapeHtml(offer.taskTitle)}</span></div>
+      <div class="meta">
+        <span>${escapeHtml(offer.runnerName || short(offer.runnerId))}</span>
+        <span>expires ${new Date(offer.expiresAt).toLocaleTimeString()}</span>
+      </div>
+      <div class="actions">
+        <button class="good" data-accept="${offer.id}">Accept</button>
+        <button class="bad" data-decline="${offer.id}">Decline</button>
+      </div>
+    </div>
+  `).join('');
+  root.querySelectorAll('[data-accept]').forEach(el => el.addEventListener('click', () => acceptOffer(el.dataset.accept)));
+  root.querySelectorAll('[data-decline]').forEach(el => el.addEventListener('click', () => declineOffer(el.dataset.decline)));
+}
+
+function renderRunners() {
+  const root = $('runners');
+  $('runnerCount').textContent = state.runners.length;
+  if (!state.runners.length) {
+    root.innerHTML = '<div class="empty">No runners registered. Run <code>autofix runner register</code>.</div>';
+    return;
+  }
+  root.innerHTML = state.runners.map(runner => `
+    <div class="row">
+      <div class="title">${badge(runner.status)} <span>${escapeHtml(runner.name)}</span></div>
+      <div class="meta">
+        <span>${runner.kind}</span>
+        <span>${escapeHtml(runner.ownerName || '-')}</span>
+        <span>publish=${runner.allowPublish}</span>
+        <span>slots=${runner.maxSlots}</span>
+      </div>
+    </div>
+  `).join('');
+}
+
+function renderOrders() {
+  const root = $('orders');
+  $('orderCount').textContent = state.orders.length;
+  if (!state.orders.length) {
+    root.innerHTML = '<div class="empty">No publish orders yet.</div>';
+    return;
+  }
+  root.innerHTML = state.orders.map(order => `
+    <div class="row">
+      <div class="title">${badge(order.status)} <span>${escapeHtml(order.skillId)}</span></div>
+      <div class="meta">
+        <span>${escapeHtml(order.project)} / ${escapeHtml(order.env)} / ${escapeHtml(order.platform)}</span>
+        <span>expires ${new Date(order.expiresAt).toLocaleString()}</span>
+        <span>${short(order.orderId)}</span>
+      </div>
+    </div>
+  `).join('');
+}
+
+function renderNotifications() {
+  const root = $('notifications');
+  $('notifCount').textContent = state.notifications.length;
+  if (!state.notifications.length) {
+    root.innerHTML = '<div class="empty">No notifications.</div>';
+    return;
+  }
+  root.innerHTML = state.notifications.slice(0, 30).map(n => `
+    <div class="row">
+      <div class="title"><span class="badge">${escapeHtml(n.event)}</span></div>
+      <div class="meta">
+        <span>${escapeHtml(n.targetName || '-')}</span>
+        <span>${new Date(n.createdAt).toLocaleTimeString()}</span>
+      </div>
+    </div>
+  `).join('');
+}
+
+async function showTask(id) {
+  state.selectedTask = id;
+  renderTasks();
+  const task = await api(`/api/tasks/${id}`);
+  const detail = $('detail');
+  detail.style.display = 'block';
+  detail.innerHTML = `
+    <h3>${escapeHtml(task.title)}</h3>
+    <div class="kv">
+      <div class="k">Status</div><div>${badge(task.status)}</div>
+      <div class="k">Project</div><div>${escapeHtml(task.projectKey)}</div>
+      <div class="k">Spec</div><div>${escapeHtml(task.spec || '-')}</div>
+      <div class="k">Acceptance</div><div>${escapeHtml(task.acceptance || '-')}</div>
+    </div>
+    ${task.repos.map(repo => `
+      <div class="repo">
+        <div class="title">${badge(repo.status)} <strong>${escapeHtml(repo.repoName)}</strong></div>
+        <div class="branch">${escapeHtml(repo.branch)}</div>
+        <div class="meta">
+          <span>commit ${repo.commitSha ? short(repo.commitSha) : '-'}</span>
+          ${repo.pullRequestUrl ? `<a href="${repo.pullRequestUrl}" target="_blank" style="color:var(--accent)">MR</a>` : ''}
+        </div>
+      </div>
+    `).join('')}
+    ${task.runs.map(run => `
+      <div class="repo">
+        <div class="title">${badge(run.status)} run ${short(run.id)}</div>
+        <div class="meta"><span>${escapeHtml(run.summary || '-')}</span></div>
+        <div class="events">
+          ${run.events.slice(-8).map(e => `<div class="event">#${e.seq} ${escapeHtml(e.type)} — ${escapeHtml(trim(e.text, 180))}</div>`).join('')}
+        </div>
+        <div class="meta">
+          ${run.verifications.map(v => `<span class="badge s-${v.status}">${v.kind}: ${v.status}</span>`).join('')}
+        </div>
+      </div>
+    `).join('')}
+  `;
+}
+
+async function acceptOffer(id) {
+  try {
+    await api(`/api/offers/${id}/accept`, { method: 'POST', body: '{}' });
+    toast('Offer accepted');
+    await refresh();
+  } catch (error) { toast(error.message, true); }
+}
+
+async function declineOffer(id) {
+  try {
+    await api(`/api/offers/${id}/decline`, { method: 'POST', body: JSON.stringify({ reason: 'declined from dashboard' }) });
+    toast('Offer declined');
+    await refresh();
+  } catch (error) { toast(error.message, true); }
+}
+
+async function refresh() {
+  try {
+    const [health, tasks, offers, runners, orders, notifications] = await Promise.all([
+      fetch('/healthz').then(r => r.ok),
+      api('/api/tasks'),
+      api('/api/offers?status=Offered'),
+      api('/api/runners'),
+      api('/api/publish-orders'),
+      api('/api/notifications')
+    ]);
+    $('health').textContent = health ? 'online' : 'offline';
+    state.tasks = tasks || [];
+    state.offers = offers || [];
+    state.runners = runners || [];
+    state.orders = orders || [];
+    state.notifications = notifications || [];
+    renderTasks();
+    renderOffers();
+    renderRunners();
+    renderOrders();
+    renderNotifications();
+    if (state.selectedTask) await showTask(state.selectedTask);
+  } catch (error) {
+    $('health').textContent = 'error';
+  }
+}
+
+$('refreshBtn').addEventListener('click', refresh);
+$('demoBtn').addEventListener('click', async () => {
+  $('demoBtn').disabled = true;
+  try {
+    const result = await api('/api/demo/run', { method: 'POST', body: '{}' });
+    toast(`Demo task ${short(result.taskId)} started`);
+    await refresh();
+    await showTask(result.taskId);
+  } catch (error) { toast(error.message, true); }
+  finally { $('demoBtn').disabled = false; }
+});
+
+function trim(text, length) { return text && text.length > length ? text.slice(0, length) + '…' : (text || ''); }
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+}
+
+refresh();
+setInterval(refresh, 4000);
+</script>
+</body>
+</html>

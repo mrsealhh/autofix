@@ -1,0 +1,140 @@
+version: 3
+project:
+  key: HO
+  name: 吉祥收辅
+  owners: [zhangsan, lisi]
+  members:
+    - { user: wangwu, role: developer }
+
+execution:
+  mode: owner
+  autoAccept: false
+  offerTtlMinutes: 30
+  maxConcurrentPerUser: 1
+  fallback: { to: none }
+
+publish:
+  mode: assisted
+  orderTtlHours: 24
+  approval:
+    default: owner
+    overrides:
+      ho-mobile: always
+
+server:
+  databaseProvider: sqlite
+  connectionString: Data Source=autofix.db
+  publicBaseUrl: http://localhost:5080
+  executionMode: local
+  apiToken: ""
+
+agents:
+  useFake: false
+  defaultAgent: opencode
+  defaultModel: magpie/opencode-go/deepseek-v4.1-flash
+  timeoutMinutes: 45
+
+scm:
+  default: gitlab
+  providers:
+    gitlab:
+      baseUrl: https://gitlab.company.com
+      api: v4
+      botUser: autofix-bot
+      group: ho
+      mode: project-tokens
+      tokens:
+        ho/backend: secret:gitlab-ho-backend
+        ho/web: secret:gitlab-ho-web
+        ho/h5: secret:gitlab-token-h5
+      webhookSecretRef: secret:gitlab-hook-secret
+
+delivery:
+  merge:
+    mode: auto_with_restrictions
+    requireChecks: [build, unit, lint, security, ai_review]
+    hardBlock: [protectedPath, migration, breakingApi, secretChange, dependencyChange]
+    limits: { maxDiffLines: 800, maxFiles: 40 }
+    mergeQueue: per_repo
+  publish:
+    mode: auto_after_merge
+    require: [merged, reviewVerdictAvailable, healthCheckDefined, manifestComplete]
+    approval:
+      default: none
+      overrides: { ho-backend: owner, ho-mobile: always }
+    batchWindow: 10m
+
+repos:
+  - id: ho-backend
+    role: backend
+    stack: dotnet
+    platform: [windows, linux]
+    path: F:/gitlab/ho
+    defaultBranch: main
+    scmProject: ho/backend
+    requires: [dotnet-10]
+    bootstrap:
+      windows: [dotnet restore]
+      linux: [dotnet restore]
+    verify:
+      windows:
+        build: dotnet build FeeyoAias.HO.sln -c Debug
+        test: dotnet test FeeyoAias.HO.sln --no-build
+      linux:
+        build: dotnet build FeeyoAias.HO.sln -c Release
+    modules:
+      - name: 订单
+        paths: ["src/EyrfwPddk.Order/**", "tests/EyrfwPddk.Order.Tests/**"]
+        owners: [zhangsan]
+        keywords: [订单, order, 改签]
+        publish: ho-backend-test
+
+  - id: ho-web
+    role: web
+    stack: vue
+    platform: [windows, linux]
+    path: F:/gitlab/ho_webui
+    defaultBranch: main
+    scmProject: ho/web
+    requires: [node-22, pnpm]
+    bootstrap:
+      windows: [pnpm install --frozen-lockfile]
+      linux: [pnpm install --frozen-lockfile]
+    verify:
+      windows: { build: pnpm build:stage, test: pnpm test:unit }
+      linux: { build: pnpm build:stage, test: pnpm test:unit }
+    modules:
+      - name: 订单页
+        paths: ["src/views/order/**"]
+        owners: [wangwu]
+        keywords: [订单页, order page]
+        publish: ho-web-test
+
+  - id: ho-h5
+    role: h5
+    stack: vue
+    platform: [windows, linux]
+    path: F:/gitlab/ho_h5
+    defaultBranch: main
+    scmProject: ho/h5
+    requires: [node-22, pnpm]
+    modules:
+      - name: H5 订单
+        paths: ["src/pages/order/**"]
+        owners: [wangwu]
+        keywords: [h5 订单]
+        publish: ho-h5-test
+
+  - id: ho-mobile
+    role: mobile
+    stack: android
+    platform: [windows]
+    path: F:/gitlab/ho_mobile
+    defaultBranch: main
+    scmProject: ho/mobile
+    requires: [android-sdk]
+    modules:
+      - name: App 订单
+        paths: ["app/src/main/java/**/order/**"]
+        owners: [zhaoliu]
+        publish: build-ho-android

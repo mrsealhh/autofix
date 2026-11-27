@@ -1,0 +1,30 @@
+version: 3
+project:
+  key: HO
+  name: 吉祥收辅
+  owners: [zhangsan]
+
+server:
+  databaseProvider: postgres
+  connectionString: Host=postgres;Port=5432;Database=autofix;Username=autofix;Password=autofix
+  publicBaseUrl: http://localhost:5080
+  executionMode: local
+  apiToken: ""
+  dataDirectory: /data
+  skillsDirectory: /config/skills
+
+agents:
+  useFake: true
+  defaultAgent: fake
+
+repos:
+  - id: backend
+    role: backend
+    stack: dotnet
+    path: /repos/ho
+    defaultBranch: main
+    modules:
+      - name: 订单
+        paths: ["src/Order/**"]
+        owners: [zhangsan]
+        keywords: [订单, order]

@@ -1,0 +1,6 @@
+id: publish-noop
+version: 1.0.0
+kind: pipeline
+platforms: [windows, linux]
+steps: []
+postconditions: []

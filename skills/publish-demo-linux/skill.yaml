@@ -1,0 +1,12 @@
+id: publish-demo-linux
+version: 1.0.0
+kind: pipeline
+platforms: [linux]
+steps:
+  - id: marker
+    run: scripts/publish.sh
+    timeoutMinutes: 5
+    args: ["--release", "{releaseId}"]
+postconditions:
+  - url: http://localhost:5080/healthz
+    expectStatus: 200

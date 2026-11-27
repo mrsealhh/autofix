@@ -1,0 +1,155 @@
+using Autofix.Application;
+using Autofix.Domain;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+
+namespace Autofix.Infrastructure;
+
+public sealed class AutofixDbContext : DbContext, IAutofixDbContext
+{
+    public AutofixDbContext(DbContextOptions<AutofixDbContext> options) : base(options)
+    {
+    }
+
+    public DbSet<User> Users => Set<User>();
+    public DbSet<Project> Projects => Set<Project>();
+    public DbSet<ProjectMember> ProjectMembers => Set<ProjectMember>();
+    public DbSet<Repo> Repos => Set<Repo>();
+    public DbSet<Module> Modules => Set<Module>();
+    public DbSet<Requirement> Requirements => Set<Requirement>();
+    public DbSet<WorkTask> Tasks => Set<WorkTask>();
+    public DbSet<TaskRepo> TaskRepos => Set<TaskRepo>();
+    public DbSet<JobOffer> JobOffers => Set<JobOffer>();
+    public DbSet<Run> Runs => Set<Run>();
+    public DbSet<AgentEvent> AgentEvents => Set<AgentEvent>();
+    public DbSet<Verification> Verifications => Set<Verification>();
+    public DbSet<ChangeSet> ChangeSets => Set<ChangeSet>();
+    public DbSet<PullRequest> PullRequests => Set<PullRequest>();
+    public DbSet<Runner> Runners => Set<Runner>();
+    public DbSet<AgentProfile> AgentProfiles => Set<AgentProfile>();
+    public DbSet<Notification> Notifications => Set<Notification>();
+    public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
+    public DbSet<Release> Releases => Set<Release>();
+    public DbSet<PublishOrder> PublishOrders => Set<PublishOrder>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        base.OnModelCreating(modelBuilder);
+
+        // SQLite cannot ORDER BY or compare DateTimeOffset. Store it as Unix
+        // milliseconds so ordering/comparison work; PostgreSQL keeps timestamptz.
+        if (Database.ProviderName?.Contains("Sqlite", StringComparison.OrdinalIgnoreCase) == true)
+        {
+            foreach (var entityType in modelBuilder.Model.GetEntityTypes())
+            {
+                foreach (var property in entityType.GetProperties())
+                {
+                    if (property.ClrType == typeof(DateTimeOffset))
+                    {
+                        property.SetValueConverter(new DateTimeOffsetToBinaryConverter());
+                    }
+                    else if (property.ClrType == typeof(DateTimeOffset?))
+                    {
+                        property.SetValueConverter(new ValueConverter<DateTimeOffset?, long?>(
+                            value => value.HasValue ? value.Value.ToUnixTimeMilliseconds() : null,
+                            value => value.HasValue ? DateTimeOffset.FromUnixTimeMilliseconds(value.Value) : null));
+                    }
+                }
+            }
+        }
+
+        modelBuilder.Entity<Project>().HasIndex(p => p.Key).IsUnique();
+        modelBuilder.Entity<Repo>().HasIndex(r => new { r.ProjectId, r.ConfigId });
+        modelBuilder.Entity<Module>().HasIndex(m => new { m.RepoId, m.ConfigId });
+        modelBuilder.Entity<WorkTask>().HasIndex(t => t.Status);
+        modelBuilder.Entity<TaskRepo>().HasIndex(t => new { t.TaskId, t.RepoId }).IsUnique();
+        modelBuilder.Entity<JobOffer>().HasIndex(o => new { o.Status, o.ExpiresAt });
+        modelBuilder.Entity<Runner>().HasIndex(r => r.Name).IsUnique();
+        modelBuilder.Entity<Notification>().HasIndex(n => n.Status);
+        modelBuilder.Entity<AuditEvent>().HasIndex(a => a.CreatedAt);
+        modelBuilder.Entity<Release>().HasIndex(r => new { r.ProjectId, r.Env });
+
+        modelBuilder.Entity<Project>()
+            .HasMany(p => p.Repos)
+            .WithOne(r => r.Project)
+            .HasForeignKey(r => r.ProjectId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<Repo>()
+            .HasMany(r => r.Modules)
+            .WithOne(m => m.Repo)
+            .HasForeignKey(m => m.RepoId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<WorkTask>()
+            .HasOne(t => t.Project)
+            .WithMany()
+            .HasForeignKey(t => t.ProjectId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<WorkTask>()
+            .HasOne(t => t.Requirement)
+            .WithMany(r => r.Tasks)
+            .HasForeignKey(t => t.RequirementId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        modelBuilder.Entity<TaskRepo>()
+            .HasOne(t => t.Task)
+            .WithMany(t => t.TaskRepos)
+            .HasForeignKey(t => t.TaskId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<TaskRepo>()
+            .HasOne(t => t.Repo)
+            .WithMany()
+            .HasForeignKey(t => t.RepoId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        modelBuilder.Entity<JobOffer>()
+            .HasOne(o => o.Task)
+            .WithMany(t => t.Offers)
+            .HasForeignKey(o => o.TaskId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<Run>()
+            .HasOne(r => r.Task)
+            .WithMany(t => t.Runs)
+            .HasForeignKey(r => r.TaskId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<AgentEvent>()
+            .HasOne<Run>()
+            .WithMany(r => r.Events)
+            .HasForeignKey(e => e.RunId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<Verification>()
+            .HasOne<Run>()
+            .WithMany(r => r.Verifications)
+            .HasForeignKey(v => v.RunId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<PullRequest>()
+            .HasOne<TaskRepo>()
+            .WithMany()
+            .HasForeignKey(p => p.TaskRepoId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<ChangeSet>()
+            .HasOne<TaskRepo>()
+            .WithMany()
+            .HasForeignKey(c => c.TaskRepoId)
+            .OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+public sealed class AutofixDbContextFactory : Microsoft.EntityFrameworkCore.Design.IDesignTimeDbContextFactory<AutofixDbContext>
+{
+    public AutofixDbContext CreateDbContext(string[] args)
+    {
+        var options = new DbContextOptionsBuilder<AutofixDbContext>()
+            .UseSqlite("Data Source=autofix-design.db")
+            .Options;
+        return new AutofixDbContext(options);
+    }
+}

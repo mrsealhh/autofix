@@ -1,0 +1,241 @@
+# Autofix
+
+面向团队的需求/Bug 自动化处理平台：项目制、多仓库、多 Agent、自动合并、测试环境发布与负责人通知。
+
+> 当前状态：**M0 已落地并可运行**（.NET 10 + SQLite/PostgreSQL + 个人 Runner 接单 + 多仓 TaskRepo + Agent 适配 + 本地闭环 + Web 看板 + 测试）。
+> 架构决策见 `C:\Users\Administrator\Desktop\AICoding\autofix\` 下的 v1.0–v1.3 文档。
+
+---
+
+## 已实现（M0）
+
+- **项目/仓库/模块注册**：从 `autofix.yaml` 读取，启动时同步到数据库。
+- **需求收件箱 API**：`POST /api/requirements`，自动路由到项目/模块（显式 > 关键词 > 单项目兜底）。
+- **多仓任务**：一个 Task 生成多个 `TaskRepo`（后端/前端/H5/移动端），每仓独立分支。
+- **个人 Runner 接单**：`JobOffer` 状态机（offered/accepted/declined/expired），默认不强制派发。
+- **Agent 适配器**：opencode / Claude Code / Codex 的命令构建与 JSONL 解析；Fake Agent 用于演示。
+- **隔离执行**：git worktree + bootstrap + `.autofix` 结果契约。
+- **平台验证**：构建/测试/lint/security 命令，日志落盘，失败回灌任务。
+- **提交**：平台执行 commit（带 `Task-Id/Run-Id/Agent` trailer）；无远端时保留本地提交。
+- **GitLab MR**：`IScmProvider` 抽象 + GitLab 实现（token 缺失时跳过并保留本地提交）。
+- **自动合并策略**：风险评分 + 受保护路径/迁移/依赖硬阻断；命中后转人工。
+- **Assisted Publish**：Ed25519 签名发布单 + Skill 哈希校验 + 部署机执行 + 健康检查 + 结果回传。
+- **GitLab Webhook**：MR 合并事件回写任务状态（Token 校验 + 常量时间比较）。
+- **通知**：Outbox + 站内通知 + 可选 Webhook（企微/钉钉/飞书/Slack 中转）。
+- **Web 看板**：任务/Offer/Runner/通知，支持一键 Demo、接单/拒绝、查看事件与验证。
+- **审计/事件**：Task 状态迁移、Commit、Offer、Run 事件全记录。
+- **跨平台**：`win-x64` / `linux-x64`；Windows Service/systemd 预留；SQLite 本地、PostgreSQL 团队环境。
+- **测试**：18 个单元测试（状态机/路由/Agent 解析/配置/Seed）。
+
+---
+
+## 快速开始（本地，Fake Agent）
+
+```powershell
+cd F:\gitlab\autofix\autofix
+
+dotnet build
+dotnet test
+
+# 终端 1：启动控制平面（默认 http://localhost:5080）
+dotnet run --project src/Autofix.Server
+
+# 终端 2：跑一条端到端 Demo
+dotnet run --project src/Autofix.Cli -- demo
+```
+
+打开 <http://localhost:5080> 可以看到任务、Offer、Runner、通知和事件时间线。
+
+Demo 会自动：
+
+1. 创建 `test-repo`（git 仓库）与 `demo-runner`；
+2. 创建需求 → 路由到 `DEMO` 项目；
+3. 生成 `JobOffer` → 接单 → 创建 Run；
+4. Fake Agent 在 worktree 写入 `demo-greeting.txt`；
+5. 平台验证（默认无命令）→ commit；
+6. 任务进入 `Review`，看板展示提交与事件。
+
+> 端口被占用时：`$env:ASPNETCORE_URLS='http://localhost:5180'`，CLI 加 `--server http://localhost:5180`。
+
+---
+
+## 使用真实 Agent
+
+修改 `autofix.yaml`（可复制 `samples/autofix.multirepo.yaml`）：
+
+```yaml
+agents:
+  useFake: false
+  defaultAgent: opencode   # opencode | claude | codex
+  defaultModel: magpie/opencode-go/deepseek-v4.1-flash
+  timeoutMinutes: 45
+```
+
+要求：
+
+- `opencode` / `claude` / `codex` 已在本机登录并加入 `PATH`；
+- 仓库存在且是 git 仓库；
+- 项目配置里提供 `path`、`defaultBranch`、`verify` 命令；
+- 个人 Runner 使用登录用户身份运行（不要用 LocalSystem），否则读不到 Agent 登录态。
+
+Agent 最终必须写 `.autofix/result.json`（Schema 在运行时生成），平台仍以构建/测试结果为准。
+
+---
+
+## 常用 CLI
+
+```powershell
+dotnet run --project src/Autofix.Cli -- demo
+dotnet run --project src/Autofix.Cli -- task list
+dotnet run --project src/Autofix.Cli -- task show <taskId>
+dotnet run --project src/Autofix.Cli -- task create --title "修复订单超时" --body "..." --project HO
+dotnet run --project src/Autofix.Cli -- offer list
+dotnet run --project src/Autofix.Cli -- offer accept <offerId>
+dotnet run --project src/Autofix.Cli -- runner register --name alice-win --workspace D:\autofix-worktrees --owner alice
+dotnet run --project src/Autofix.Cli -- gitlab doctor
+```
+
+个人 Runner 常驻：
+
+```powershell
+dotnet run --project src/Autofix.Runner -- --server http://localhost:5080 --name alice-win --workspace D:\autofix-worktrees --auto-accept
+```
+
+> M0 的执行默认在服务端本地（`server.executionMode: local`）。Runner 进程负责注册/心跳/接单；远程执行在 M1 接入。
+
+## Assisted Publish（发布单）
+
+默认策略是“自动合并 + 合并后自动生成发布单”，但**发布动作由部署机执行**，不需要常驻发布 Runner：
+
+```powershell
+# 查看待执行发布单
+dotnet run --project src/Autofix.Cli -- publish list
+
+# 为某个任务生成发布单（自动流程通常已生成）
+dotnet run --project src/Autofix.Cli -- publish prepare <taskId> --skill publish-noop --env test --platform windows --output order.json
+
+# 在部署机执行（校验 Ed25519 签名 + Skill 哈希 + 有效期 + 本机防重）
+dotnet run --project src/Autofix.Cli -- publish execute --order order.json
+
+# 离线执行（不联网回传，生成 result 文件）
+dotnet run --project src/Autofix.Cli -- publish execute --order order.json --offline
+```
+
+- 发布单包含 `ReleaseManifest`（各仓 commit/分支/PR）。
+- 服务端用 Ed25519 私钥签名；CLI 用发布单内的公钥验证。
+- CLI 校验 `skill.hash`，防止部署机上的 Skill 被篡改。
+- 执行后本机写 `.executed` 标记，重复执行需 `--force`。
+- 服务端在 `POST /api/publish-orders/{id}/result` 后独立做健康检查，通过才标记 Verified。
+- 示例 Skill：`skills/publish-demo`（Windows）、`skills/publish-demo-linux`（Linux）、`skills/publish-noop`（测试）。
+
+自动策略在 `autofix.yaml`：
+
+```yaml
+delivery:
+  merge:
+    mode: auto_with_restrictions   # auto | auto_with_restrictions | human | disabled
+    protectedPaths: ["**/appsettings*.json", "**/Migrations/**"]
+  publish:
+    mode: auto_after_merge
+publish:
+  mode: assisted                   # runner | assisted | manual
+  defaultSkill: publish-noop
+```
+
+> 演示默认使用 `echo verify-ok` 作为验证命令；真实项目请在 `repos[].verify` 中换成构建/测试命令。
+
+---
+
+## 配置示例
+
+- `samples/autofix.demo.yaml`：最小可跑（Fake Agent、SQLite、本地执行）。
+- `samples/autofix.multirepo.yaml`：HO 后端/前端/H5/移动端，含 GitLab ProjectTokens、验证与策略。
+- `deploy/autofix.postgres.yaml` + `deploy/docker-compose.yml`：团队共享 PostgreSQL 部署（Docker 未在本机验证）。
+
+服务端配置文件查找顺序：`--config` → `AUTOFIX_CONFIG` → 当前目录 `autofix.yaml` → 内置 DEMO 配置。
+
+常用环境变量：
+
+| 变量 | 用途 |
+|---|---|
+| `AUTOFIX_CONFIG` | 配置文件路径 |
+| `AUTOFIX_API_TOKEN` | CLI/Runner 调用 API 的令牌 |
+| `AUTOFIX_SECRETS` | JSON 字典形式的密钥（本地开发） |
+| `AUTOFIX_SECRET_*` | 单个密钥，如 `AUTOFIX_SECRET_GITLAB_BOT` |
+| `ASPNETCORE_URLS` | 监听地址 |
+
+---
+
+## API 摘要
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/healthz` | 健康检查 |
+| GET | `/api/projects` | 项目/仓库/模块 |
+| POST | `/api/requirements` | 创建需求并生成 Task |
+| GET | `/api/tasks` / `/api/tasks/{id}` | 任务列表/详情（含 Run/事件/验证） |
+| POST | `/api/tasks/{id}/offer` | 向 Runner 发 Offer |
+| GET | `/api/offers` | Offer 列表 |
+| POST | `/api/offers/{id}/accept` | 接单并创建 Run |
+| POST | `/api/offers/{id}/decline` | 拒绝 |
+| POST | `/api/runners/register` | 注册个人/共享 Runner |
+| POST | `/api/runners/{id}/heartbeat` | 心跳 |
+| GET | `/api/runners` | Runner 列表 |
+| POST | `/api/runs/{id}/events` | 上报 Agent 事件 |
+| POST | `/api/runs/{id}/result` | 上报执行结果 |
+| GET | `/api/notifications` | 通知 |
+| POST | `/api/demo/run` | 一键 Demo |
+| POST | `/api/hooks/gitlab` | GitLab Webhook 占位（M1 完整处理） |
+
+---
+
+## 目录
+
+```
+src/
+  Autofix.Domain/          实体、状态机、生命周期
+  Autofix.Application/     用例、接口、路由、任务/Offer/执行服务
+  Autofix.Infrastructure/  EF Core、SQLite/PostgreSQL、Git、Worktree、GitLab、通知
+  Autofix.Agents/          opencode / Claude / Codex / Fake 适配器
+  Autofix.Server/          ASP.NET Core API + Hosted Services + Web 看板
+  Autofix.Runner/          个人 Runner 注册/心跳/接单进程
+  Autofix.Cli/             autofix CLI
+  Autofix.Mcp/             MCP 占位（M1+）
+tests/
+  Autofix.Tests/           状态机/路由/Agent 解析/配置/Seed
+web 看板：src/Autofix.Server/wwwroot/index.html
+```
+
+---
+
+## GitLab 机器人
+
+无管理员时走 **ProjectTokens**（每个仓库一个项目访问令牌）或 Group Access Token：
+
+```powershell
+.\scripts\gitlab-bot-bootstrap.ps1 `
+  -GitLabUrl https://gitlab.company.com `
+  -AdminToken $env:GITLAB_MAINTAINER_TOKEN `
+  -GroupPath ho `
+  -Mode ProjectTokens `
+  -ExpiresInDays 90 `
+  -WebhookUrl https://autofix.company.com/api/hooks/gitlab `
+  -OutputConfigPath .\autofix.gitlab.yaml
+```
+
+详见 [docs/gitlab-bot-setup.md](docs/gitlab-bot-setup.md)。
+
+---
+
+## M0 已知边界
+
+- 远程 Runner 执行、Assisted Publish、自动合并、Merge Queue 属于 M1。
+- EF Core 使用 `EnsureCreated`，M1 切正式 Migrations。
+- Web 看板是单页轮询版；M1 接 SignalR 实时流。
+- MCP Server 暂为占位。
+- Docker/PostgreSQL Compose 未在本机实际启动验证（本机无 Docker）。
+- Webhook 只记录，不做 GitLab 事件驱动状态同步（M1）。
+
+## 许可
+
+MIT
