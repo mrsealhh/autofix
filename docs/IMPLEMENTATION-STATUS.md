@@ -13,6 +13,8 @@
 | 需求收件箱 | 完成 | `POST /api/requirements`；显式/关键词/单项目兜底路由 |
 | 多仓任务 | 完成 | `TaskRepo[]`，每仓独立分支与 worktree |
 | 个人 Runner 接单 | 完成 | `JobOffer` offered/accepted/declined/expired；默认不强制派发 |
+| 远程 Runner 执行 | 完成（基础） | `POST /api/runners/{id}/jobs/claim` + `POST /api/runs/{id}/complete`；本机 worktree/Agent/验证/commit/push |
+| Runner 平台识别 | 完成 | 注册时上报 `platform`（windows/linux），Job 按平台下发验证命令 |
 | Agent 适配 | 完成 | opencode / Claude Code / Codex 命令构建与 JSONL 解析；Fake Agent |
 | 隔离执行 | 完成 | git worktree + bootstrap + `.autofix` 结果契约 |
 | 平台验证 | 完成 | build/test/lint/security；日志落盘；失败回灌 |
@@ -26,7 +28,7 @@
 | Web 看板 | 完成 | 任务/Offer/Runner/发布单/通知；一键 Demo、接单/拒绝 |
 | 审计 | 完成 | Task 迁移、Offer、Commit、Merge、Publish 全记录 |
 | 跨平台 | 完成（编译） | `win-x64` / `linux-x64`；Windows Service/systemd 预留 |
-| 测试 | 完成 | 22 个单元测试全部通过 |
+| 测试 | 完成 | 23 个单元测试全部通过 |
 
 ## 2. 已验证的端到端链路
 
@@ -45,6 +47,14 @@
   → POST result → 健康检查(无后置条件) → Release Verified
 ```
 
+远程 Runner 链路也已验证（端口 5193）：
+
+```
+server: --config samples/autofix.remote-demo.yaml  (executionMode=remote)
+runner: --name remote-runner --workspace %TEMP%\autofix-remote-worktrees --auto-accept
+结果: Run Succeeded, 本机 commit, 验证 Passed, task=Review（无 GitLab 时等待人工 MR）
+```
+
 验证命令：
 
 ```powershell
@@ -53,6 +63,10 @@ dotnet test -c Release
 
 dotnet run --project src/Autofix.Server
 dotnet run --project src/Autofix.Cli -- demo
+
+# 远程模式
+dotnet run --project src/Autofix.Server -- --config samples/autofix.remote-demo.yaml
+dotnet run --project src/Autofix.Runner -- --server http://localhost:5193 --name remote-runner --workspace %TEMP%\autofix-remote-worktrees --auto-accept
 
 dotnet run --project src/Autofix.Cli -- publish list
 dotnet run --project src/Autofix.Cli -- publish prepare <taskId> --skill publish-noop --output order.json
@@ -77,9 +91,9 @@ dotnet run --project src/Autofix.Cli -- publish execute --order order.json
 
 ## 4. 尚未完成（下一阶段）
 
-1. **远程 Runner 执行**：当前 `server.executionMode=local`，Runner 只注册/心跳/接单；远程执行需要 Job 下发协议与 Runner 侧执行器（M1）。
+1. **真实 GitLab 联调**：远程 Runner 已有 MR 创建逻辑，但本机无 GitLab 实例，未验证真实 MR/合并/发布。
 2. **正式 EF Migrations**：目前 `EnsureCreated`，生产前切 Migrations。
-3. **真实 GitLab/PostgreSQL 联调**：本机无 GitLab 实例、无 Docker/psql；Provider 与 Compose 已写好但未实测。
+3. **真实 PostgreSQL/Compose 联调**：本机无 Docker/psql；Provider 与 Compose 已写好但未实测。
 4. **SignalR 实时流**：看板目前轮询。
 5. **人工问答/恢复**：Agent `needs_input` 的提问与 resume 流程未接。
 6. **发布环境锁/批量窗口/回滚单**：数据结构已预留，流程未完整实现。

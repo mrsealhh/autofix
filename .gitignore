@@ -66,3 +66,6 @@ logs/
 .autofix/
 *.autofix.local
 
+autofix-remote.db
+autofix-remote.db-*
+

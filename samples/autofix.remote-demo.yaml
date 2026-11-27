@@ -1,0 +1,50 @@
+version: 3
+project:
+  key: DEMO-REMOTE
+  name: Autofix Remote Demo
+  owners: [demo-owner]
+
+execution:
+  mode: owner
+  autoAccept: false
+  offerTtlMinutes: 30
+
+server:
+  databaseProvider: sqlite
+  connectionString: Data Source=../autofix-remote.db
+  publicBaseUrl: http://localhost:5193
+  executionMode: remote
+  dataDirectory: ../data
+  skillsDirectory: ../skills
+  apiToken: ""
+
+agents:
+  useFake: true
+  defaultAgent: fake
+  timeoutMinutes: 10
+
+delivery:
+  merge:
+    mode: auto_with_restrictions
+  publish:
+    mode: auto_after_merge
+
+publish:
+  mode: assisted
+  defaultSkill: publish-noop
+
+repos:
+  - id: demo
+    role: backend
+    stack: dotnet
+    platform: [windows, linux]
+    path: ../demo-repo
+    defaultBranch: main
+    verify:
+      windows: { test: "echo remote-verify-ok" }
+      linux: { test: "echo remote-verify-ok" }
+    modules:
+      - name: Demo
+        paths: ["**/*"]
+        owners: [demo-owner]
+        keywords: [demo, greeting]

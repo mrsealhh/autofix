@@ -2,7 +2,7 @@
 
 面向团队的需求/Bug 自动化处理平台：项目制、多仓库、多 Agent、自动合并、测试环境发布与负责人通知。
 
-> 当前状态：**M0 已落地并可运行**（.NET 10 + SQLite/PostgreSQL + 个人 Runner 接单 + 多仓 TaskRepo + Agent 适配 + 本地闭环 + Web 看板 + 测试）。
+> 当前状态：**M0 + M1 切片已落地并可运行**（.NET 10 + SQLite/PostgreSQL + 个人 Runner 接单与远程执行 + 多仓 TaskRepo + Agent 适配 + 验证/合并/发布闭环 + Web 看板 + 测试）。
 > 架构决策见 `C:\Users\Administrator\Desktop\AICoding\autofix\` 下的 v1.0–v1.3 文档。
 
 ---
@@ -13,6 +13,7 @@
 - **需求收件箱 API**：`POST /api/requirements`，自动路由到项目/模块（显式 > 关键词 > 单项目兜底）。
 - **多仓任务**：一个 Task 生成多个 `TaskRepo`（后端/前端/H5/移动端），每仓独立分支。
 - **个人 Runner 接单**：`JobOffer` 状态机（offered/accepted/declined/expired），默认不强制派发。
+- **远程 Runner 执行**：Runner 通过 claim/complete 协议领取 Run，在本机 worktree 执行 Agent/验证/commit/push，服务端创建 MR。
 - **Agent 适配器**：opencode / Claude Code / Codex 的命令构建与 JSONL 解析；Fake Agent 用于演示。
 - **隔离执行**：git worktree + bootstrap + `.autofix` 结果契约。
 - **平台验证**：构建/测试/lint/security 命令，日志落盘，失败回灌任务。
@@ -101,7 +102,12 @@ dotnet run --project src/Autofix.Cli -- gitlab doctor
 dotnet run --project src/Autofix.Runner -- --server http://localhost:5080 --name alice-win --workspace D:\autofix-worktrees --auto-accept
 ```
 
-> M0 的执行默认在服务端本地（`server.executionMode: local`）。Runner 进程负责注册/心跳/接单；远程执行在 M1 接入。
+> `server.executionMode` 支持 `local` 与 `remote`：
+> - `local`：服务端进程直接执行（适合单机演示/共享构建机）。
+> - `remote`：Runner 领取 Job，在成员本机执行（适合“每人自己的 Agent 账号”）。
+>
+> 远程模式示例：`dotnet run --project src/Autofix.Server -- --config samples/autofix.remote-demo.yaml`，再启动上面的 Runner。
+> 远程 Runner 只在有 `scmProject` + GitLab Token 时才创建 MR；否则任务停在 Review，等待人工处理。
 
 ## Assisted Publish（发布单）
 
@@ -227,10 +233,10 @@ web 看板：src/Autofix.Server/wwwroot/index.html
 
 ---
 
-## M0 已知边界
+## 已知边界
 
-- 远程 Runner 执行、Assisted Publish、自动合并、Merge Queue 属于 M1。
-- EF Core 使用 `EnsureCreated`，M1 切正式 Migrations。
+- 远程 Runner 已支持 claim/complete；真实 GitLab 的 MR/合并链路仍需实例联调。
+- EF Core 使用 `EnsureCreated`，生产前切正式 Migrations。
 - Web 看板是单页轮询版；M1 接 SignalR 实时流。
 - MCP Server 暂为占位。
 - Docker/PostgreSQL Compose 未在本机实际启动验证（本机无 Docker）。

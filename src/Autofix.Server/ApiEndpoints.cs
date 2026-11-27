@@ -149,6 +149,7 @@ public static class ApiEndpoints
             runner.Kind = request.Kind;
             runner.OwnerUserId = request.OwnerUserId;
             runner.OwnerName = request.OwnerName;
+            runner.Platform = request.Platform;
             runner.LabelsJson = JsonUtil.Serialize(request.Labels);
             runner.WorkspaceRoot = request.WorkspaceRoot;
             runner.MaxSlots = Math.Max(1, request.MaxSlots);
@@ -219,6 +220,26 @@ public static class ApiEndpoints
             });
             await db.SaveChangesAsync(ct);
             return Results.Ok(new { seq = nextSeq });
+        });
+
+        app.MapPost("/api/runners/{id:guid}/jobs/claim", async (
+            Guid id,
+            RunnerJobService jobs,
+            CancellationToken ct) =>
+        {
+            var job = await jobs.ClaimAsync(id, ct);
+            return job is null ? Results.NoContent() : Results.Ok(job);
+        });
+
+        app.MapPost("/api/runs/{id:guid}/complete", async (
+            Guid id,
+            RunnerJobResultRequest request,
+            HttpContext http,
+            RunnerJobService jobs,
+            CancellationToken ct) =>
+        {
+            var summary = await jobs.CompleteAsync(id, request, GetActor(http), ct);
+            return Results.Ok(summary);
         });
 
         app.MapPost("/api/runs/{id:guid}/result", async (
@@ -448,6 +469,7 @@ public static class ApiEndpoints
             Name = runner.Name,
             Kind = runner.Kind,
             OwnerName = runner.OwnerName,
+            Platform = runner.Platform,
             Status = runner.Status,
             LastHeartbeatAt = runner.LastHeartbeatAt,
             WorkspaceRoot = runner.WorkspaceRoot,

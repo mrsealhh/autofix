@@ -1,0 +1,225 @@
+using System.Net.Http.Json;
+using Autofix.Agents;
+using Autofix.Application;
+using Autofix.Domain;
+
+namespace Autofix.Runner;
+
+public sealed class RunnerJobExecutor
+{
+    private readonly IGitService _git;
+    private readonly IProcessRunner _processRunner;
+    private readonly IAgentAdapterFactory _adapterFactory;
+
+    public RunnerJobExecutor(IGitService git, IProcessRunner processRunner, IAgentAdapterFactory adapterFactory)
+    {
+        _git = git;
+        _processRunner = processRunner;
+        _adapterFactory = adapterFactory;
+    }
+
+    public async Task ExecuteAsync(
+        RunnerJobView job,
+        HttpClient http,
+        string workspaceRoot,
+        CancellationToken cancellationToken)
+    {
+        var result = new RunnerJobResultRequest
+        {
+            Success = true,
+            Summary = "Runner job completed."
+        };
+
+        try
+        {
+            foreach (var repo in job.Repos)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var repoResult = await ExecuteRepoAsync(job, repo, http, workspaceRoot, cancellationToken);
+                result.Repos.Add(repoResult);
+                result.InputTokens += repoResult.InputTokens;
+                result.OutputTokens += repoResult.OutputTokens;
+
+                if (!repoResult.Success)
+                {
+                    result.Success = false;
+                    result.Error ??= repoResult.Error;
+                    break;
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            result.Success = false;
+            result.Error = ex.Message;
+            result.Summary = "Runner job failed: " + ex.Message;
+        }
+
+        using var response = await http.PostAsJsonAsync($"/api/runs/{job.RunId}/complete", result, cancellationToken);
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            Console.WriteLine($"Report complete failed: {(int)response.StatusCode} {body}");
+        }
+        else
+        {
+            Console.WriteLine($"Reported complete: {body}");
+        }
+    }
+
+    private async Task<RunnerRepoResult> ExecuteRepoAsync(
+        RunnerJobView job,
+        RunnerJobRepo repo,
+        HttpClient http,
+        string workspaceRoot,
+        CancellationToken cancellationToken)
+    {
+        var result = new RunnerRepoResult
+        {
+            TaskRepoId = repo.TaskRepoId,
+            Branch = repo.Branch,
+            WorktreePath = Path.Combine(workspaceRoot, job.RunId.ToString("N"), repo.TaskRepoId.ToString("N")),
+            Success = true
+        };
+
+        var worktreePath = result.WorktreePath!;
+        Console.WriteLine($"[job] preparing {repo.ConfigId} -> {worktreePath}");
+
+        try
+        {
+            await _git.CreateWorktreeAsync(repo.Path, worktreePath, repo.Branch, repo.BaseRef, cancellationToken);
+
+            foreach (var command in repo.Bootstrap)
+            {
+                var bootstrap = await RunShellAsync(command, worktreePath, TimeSpan.FromMinutes(20), cancellationToken);
+                if (bootstrap.ExitCode != 0)
+                {
+                    result.Success = false;
+                    result.Error = $"bootstrap failed: {command}";
+                    return result;
+                }
+            }
+
+            var autofixDir = Path.Combine(worktreePath, ".autofix");
+            Directory.CreateDirectory(autofixDir);
+            await File.WriteAllTextAsync(Path.Combine(autofixDir, "task.md"), repo.Prompt, cancellationToken);
+            await File.WriteAllTextAsync(Path.Combine(autofixDir, "result.schema.json"), job.ResultSchema, cancellationToken);
+            await File.WriteAllTextAsync(Path.Combine(autofixDir, ".gitignore"), "*\n", cancellationToken);
+
+            var kind = job.UseFake
+                ? AgentKind.Fake
+                : (Enum.TryParse<AgentKind>(job.Agent, true, out var parsed) ? parsed : AgentKind.OpenCode);
+            IAgentExecutor executor = job.UseFake
+                ? new FakeAgentExecutor()
+                : new ProcessAgentExecutor(_adapterFactory, _processRunner);
+
+            var seq = 0L;
+            var execution = await executor.ExecuteAsync(new AgentExecutionRequest
+            {
+                Kind = kind,
+                WorkingDirectory = worktreePath,
+                Prompt = repo.Prompt,
+                Model = job.Model,
+                PermissionProfile = "work",
+                Timeout = TimeSpan.FromMinutes(Math.Max(1, job.TimeoutMinutes)),
+                OutputSchemaPath = Path.Combine(autofixDir, "result.schema.json"),
+                ResultPath = Path.Combine(autofixDir, "result.json")
+            }, async evt =>
+            {
+                seq++;
+                var payload = string.IsNullOrWhiteSpace(evt.Text)
+                    ? evt.PayloadJson
+                    : JsonUtil.Serialize(new { text = evt.Text });
+                await http.PostAsJsonAsync($"/api/runs/{job.RunId}/events", new ReportEventRequest
+                {
+                    Seq = seq,
+                    Type = evt.Type,
+                    PayloadJson = payload
+                }, cancellationToken);
+            }, cancellationToken);
+
+            result.InputTokens = execution.InputTokens;
+            result.OutputTokens = execution.OutputTokens;
+
+            if (!execution.Success)
+            {
+                result.Success = false;
+                result.Error = execution.Error ?? "agent failed";
+                return result;
+            }
+
+            foreach (var verify in repo.Verify)
+            {
+                var verification = await RunShellAsync(
+                    verify.Command,
+                    worktreePath,
+                    TimeSpan.FromMinutes(20),
+                    cancellationToken);
+                result.Verifications.Add(new RunnerVerificationResult
+                {
+                    Kind = verify.Kind,
+                    Command = verify.Command,
+                    Passed = verification.ExitCode == 0 && !verification.TimedOut,
+                    ExitCode = verification.ExitCode,
+                    Log = verification.StdOut + verification.StdErr
+                });
+
+                if (verification.ExitCode != 0 || verification.TimedOut)
+                {
+                    result.Success = false;
+                    result.Error = $"verification failed: {verify.Command}";
+                    return result;
+                }
+            }
+
+            var files = await _git.GetChangedFilesAsync(worktreePath, cancellationToken);
+            if (files.Count == 0)
+            {
+                result.Files = new List<string>();
+                return result;
+            }
+
+            var commit = await _git.CommitAsync(
+                worktreePath,
+                $"feat(autofix): {job.Title}\n\nTask-Id: {job.TaskId}\nRun-Id: {job.RunId}\nAgent: {kind}",
+                "autofix-bot",
+                "autofix@local",
+                cancellationToken);
+
+            result.CommitSha = commit.Sha;
+            result.Files = commit.Files.ToList();
+            result.DiffStat = commit.DiffStat;
+
+            var hasRemote = await _git.HasRemoteAsync(repo.Path, repo.Remote, cancellationToken);
+            if (hasRemote)
+            {
+                await _git.PushAsync(worktreePath, repo.Remote, repo.Branch, cancellationToken);
+                result.Pushed = true;
+            }
+
+            return result;
+        }
+        catch (Exception ex)
+        {
+            result.Success = false;
+            result.Error = ex.Message;
+            return result;
+        }
+    }
+
+    private Task<ProcessResult> RunShellAsync(
+        string command,
+        string workingDirectory,
+        TimeSpan timeout,
+        CancellationToken cancellationToken)
+    {
+        var request = OperatingSystem.IsWindows()
+            ? new ProcessRequest("cmd.exe", new[] { "/d", "/s", "/c", command }, workingDirectory, Timeout: timeout)
+            : new ProcessRequest("/bin/bash", new[] { "-lc", command }, workingDirectory, Timeout: timeout);
+        return _processRunner.RunAsync(request, cancellationToken: cancellationToken);
+    }
+}

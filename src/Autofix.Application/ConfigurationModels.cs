@@ -197,6 +197,7 @@ public sealed class RegisterRunnerRequest
     public RunnerKind Kind { get; set; } = RunnerKind.Personal;
     public Guid? OwnerUserId { get; set; }
     public string OwnerName { get; set; } = string.Empty;
+    public string Platform { get; set; } = "windows";
     public Dictionary<string, string> Labels { get; set; } = new();
     public string WorkspaceRoot { get; set; } = string.Empty;
     public int MaxSlots { get; set; } = 1;
@@ -285,6 +286,7 @@ public sealed class RunnerView
     public string Name { get; set; } = string.Empty;
     public RunnerKind Kind { get; set; }
     public string OwnerName { get; set; } = string.Empty;
+    public string Platform { get; set; } = "windows";
     public RunnerStatus Status { get; set; }
     public DateTimeOffset? LastHeartbeatAt { get; set; }
     public string WorkspaceRoot { get; set; } = string.Empty;

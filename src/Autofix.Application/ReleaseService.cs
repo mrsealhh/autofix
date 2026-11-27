@@ -401,6 +401,15 @@ public sealed class MergePolicyService
             }
         }
 
+        var pullRequests = await _db.PullRequests
+            .Where(p => taskRepoIds.Contains(p.TaskRepoId))
+            .ToListAsync(cancellationToken);
+        if (pullRequests.Count == 0 &&
+            !string.Equals(_config.Server.ExecutionMode, "local", StringComparison.OrdinalIgnoreCase))
+        {
+            view.Blockers.Add("no pull request for remote execution");
+        }
+
         var verifications = task.Runs.SelectMany(r => r.Verifications).ToList();
         if (verifications.Count == 0)
         {

@@ -5,6 +5,8 @@ using Autofix.Server;
 
 var configPath = GetArg(args, "--config") ?? Environment.GetEnvironmentVariable("AUTOFIX_CONFIG");
 var config = AutofixConfigLoader.Load(configPath);
+var firstRepoPath = config.Repos.FirstOrDefault()?.Path ?? "-";
+Console.WriteLine($"Autofix config: project={config.Project.Key}, execution={config.Server.ExecutionMode}, repo={firstRepoPath}, skills={config.Server.SkillsDirectory}, db={config.Server.DatabaseProvider}");
 
 var builder = WebApplication.CreateBuilder(args);
 builder.WebHost.UseUrls(ResolveListenUrl(config));

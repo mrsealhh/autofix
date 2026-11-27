@@ -220,6 +220,7 @@ public sealed class Runner
     public RunnerKind Kind { get; set; } = RunnerKind.Personal;
     public Guid? OwnerUserId { get; set; }
     public string OwnerName { get; set; } = string.Empty;
+    public string Platform { get; set; } = "windows";
     public string LabelsJson { get; set; } = "{}";
     public RunnerStatus Status { get; set; } = RunnerStatus.Offline;
     public DateTimeOffset? LastHeartbeatAt { get; set; }

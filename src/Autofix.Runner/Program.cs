@@ -1,6 +1,9 @@
 using System.Net.Http.Json;
+using Autofix.Agents;
 using Autofix.Application;
 using Autofix.Domain;
+using Autofix.Infrastructure;
+using Autofix.Runner;
 
 var server = GetOption(args, "--server") ?? Environment.GetEnvironmentVariable("AUTOFIX_SERVER") ?? "http://localhost:5080";
 var token = GetOption(args, "--token") ?? Environment.GetEnvironmentVariable("AUTOFIX_API_TOKEN");
@@ -24,6 +27,7 @@ using var registerResponse = await http.PostAsJsonAsync("/api/runners/register",
     Name = name,
     Kind = kind,
     OwnerName = owner,
+    Platform = OperatingSystem.IsWindows() ? "windows" : "linux",
     WorkspaceRoot = workspace,
     MaxSlots = 1,
     AllowPublish = allowPublish,
@@ -45,7 +49,15 @@ if (runner is null)
 }
 
 Console.WriteLine($"Runner {runner.Id} registered. autoAccept={autoAccept}, publish={allowPublish}");
-Console.WriteLine("Press Ctrl+C to stop. This runner advertises offers; execution stays on the server in local mode.");
+Console.WriteLine("Press Ctrl+C to stop. This runner claims pending jobs and executes them locally.");
+
+var processRunner = new ProcessRunner();
+var jobExecutor = new RunnerJobExecutor(
+    new GitService(processRunner),
+    processRunner,
+    new AgentAdapterFactory());
+var workspaceRoot = Path.GetFullPath(workspace);
+Directory.CreateDirectory(workspaceRoot);
 
 using var cts = new CancellationTokenSource();
 Console.CancelKeyPress += (_, eventArgs) =>
@@ -83,6 +95,32 @@ while (!cts.IsCancellationRequested)
             }
         }
 
+        using var claim = await http.PostAsJsonAsync($"/api/runners/{runner.Id}/jobs/claim", new { }, cts.Token);
+        if (claim.StatusCode == System.Net.HttpStatusCode.NoContent)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(intervalSeconds), cts.Token);
+            continue;
+        }
+
+        if (!claim.IsSuccessStatusCode)
+        {
+            var body = await claim.Content.ReadAsStringAsync(cts.Token);
+            Console.WriteLine($"Claim failed: {(int)claim.StatusCode} {body}");
+            await Task.Delay(TimeSpan.FromSeconds(intervalSeconds), cts.Token);
+            continue;
+        }
+
+        var job = System.Text.Json.JsonSerializer.Deserialize<RunnerJobView>(
+            await claim.Content.ReadAsStringAsync(cts.Token),
+            JsonUtil.Options);
+        if (job is null)
+        {
+            await Task.Delay(TimeSpan.FromSeconds(intervalSeconds), cts.Token);
+            continue;
+        }
+
+        Console.WriteLine($"[job] run={job.RunId} task={job.TaskId} '{job.Title}' repos={job.Repos.Count} agent={job.Agent} fake={job.UseFake}");
+        await jobExecutor.ExecuteAsync(job, http, workspaceRoot, cts.Token);
         await Task.Delay(TimeSpan.FromSeconds(intervalSeconds), cts.Token);
     }
     catch (OperationCanceledException)

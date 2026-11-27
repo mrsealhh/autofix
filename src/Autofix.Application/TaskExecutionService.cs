@@ -14,8 +14,7 @@ public sealed class TaskExecutionService
     private readonly IGitService _git;
     private readonly IProcessRunner _processRunner;
     private readonly IScmProviderFactory _scmFactory;
-    private readonly MergeService _merge;
-    private readonly ReleaseService _releases;
+    private readonly TaskCompletionService _completion;
     private readonly NotificationService _notifications;
     private readonly AuditService _audit;
     private readonly IClock _clock;
@@ -29,8 +28,7 @@ public sealed class TaskExecutionService
         IGitService git,
         IProcessRunner processRunner,
         IScmProviderFactory scmFactory,
-        MergeService merge,
-        ReleaseService releases,
+        TaskCompletionService completion,
         NotificationService notifications,
         AuditService audit,
         IClock clock,
@@ -43,8 +41,7 @@ public sealed class TaskExecutionService
         _git = git;
         _processRunner = processRunner;
         _scmFactory = scmFactory;
-        _merge = merge;
-        _releases = releases;
+        _completion = completion;
         _notifications = notifications;
         _audit = audit;
         _clock = clock;
@@ -115,7 +112,7 @@ public sealed class TaskExecutionService
             await _db.SaveChangesAsync(cancellationToken);
             _logger.LogInformation("Run {RunId} succeeded for task {TaskId}.", run.Id, task.Id);
 
-            await TryAutoMergeAndReleaseAsync(task, taskRepos, cancellationToken);
+            await _completion.CompleteAfterReviewAsync(task, taskRepos, cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -136,50 +133,6 @@ public sealed class TaskExecutionService
             await _db.SaveChangesAsync(CancellationToken.None);
             _logger.LogError(ex, "Run {RunId} failed for task {TaskId}.", run.Id, task.Id);
             throw;
-        }
-    }
-
-    private async Task TryAutoMergeAndReleaseAsync(
-        WorkTask task,
-        IReadOnlyCollection<TaskRepo> taskRepos,
-        CancellationToken cancellationToken)
-    {
-        if (!_config.Delivery.Merge.Mode.StartsWith("auto", StringComparison.OrdinalIgnoreCase))
-        {
-            return;
-        }
-
-        try
-        {
-            var decision = await _merge.MergeTaskAsync(task.Id, "auto-merge", automatic: true, cancellationToken);
-            if (!decision.Allowed)
-            {
-                _logger.LogInformation("Auto-merge skipped for task {TaskId}: {Reasons}.", task.Id, string.Join("; ", decision.Reasons.Concat(decision.Blockers)));
-                return;
-            }
-
-            if (!_config.Delivery.Publish.Mode.StartsWith("auto", StringComparison.OrdinalIgnoreCase) ||
-                !string.Equals(_config.Publish.Mode, "assisted", StringComparison.OrdinalIgnoreCase))
-            {
-                return;
-            }
-
-            var skillId = taskRepos
-                .Select(tr => tr.Repo?.PublishPipelineId)
-                .FirstOrDefault(id => !string.IsNullOrWhiteSpace(id))
-                ?? _config.Publish.DefaultSkill;
-            var platform = OperatingSystem.IsWindows() ? "windows" : "linux";
-            var order = await _releases.PrepareAsync(task.Id, new PrepareReleaseRequest
-            {
-                Env = "test",
-                Platform = platform,
-                SkillId = skillId
-            }, "system", cancellationToken);
-            _logger.LogInformation("Auto-prepared publish order {OrderId} for task {TaskId}.", order.OrderId, task.Id);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Auto-merge/release preparation failed for task {TaskId}; leaving it for human action.", task.Id);
         }
     }
 
@@ -213,7 +166,7 @@ public sealed class TaskExecutionService
         {
             Kind = agentKind,
             WorkingDirectory = worktree.Path,
-            Prompt = BuildPrompt(task, repo, taskRepo, repoConfig, module),
+            Prompt = AgentPromptBuilder.Build(task, repo, taskRepo, repoConfig, module),
             Model = ResolveModel(agentKind),
             PermissionProfile = "work",
             Timeout = TimeSpan.FromMinutes(Math.Max(1, _config.Agents.TimeoutMinutes)),
@@ -359,9 +312,9 @@ public sealed class TaskExecutionService
         var dir = Path.Combine(worktree, ".autofix");
         Directory.CreateDirectory(dir);
 
-        var prompt = BuildPrompt(task, repo, taskRepo, repoConfig, module);
+        var prompt = AgentPromptBuilder.Build(task, repo, taskRepo, repoConfig, module);
         await File.WriteAllTextAsync(Path.Combine(dir, "task.md"), prompt, Encoding.UTF8, cancellationToken);
-        await File.WriteAllTextAsync(Path.Combine(dir, "result.schema.json"), ResultSchema, Encoding.UTF8, cancellationToken);
+        await File.WriteAllTextAsync(Path.Combine(dir, "result.schema.json"), AgentPromptBuilder.ResultSchema, Encoding.UTF8, cancellationToken);
         await File.WriteAllTextAsync(Path.Combine(dir, ".gitignore"), "*\n", Encoding.UTF8, cancellationToken);
     }
 
@@ -374,11 +327,16 @@ public sealed class TaskExecutionService
         string worktree,
         CancellationToken cancellationToken)
     {
-        var commands = ResolveVerificationCommands(repo, repoConfig, module);
+        var commands = VerificationPlanBuilder.Resolve(
+            repoConfig,
+            module,
+            OperatingSystem.IsWindows() ? "windows" : "linux");
         var failed = false;
 
-        foreach (var (kind, command) in commands)
+        foreach (var verify in commands)
         {
+            var kind = verify.Kind;
+            var command = verify.Command;
             if (string.IsNullOrWhiteSpace(command))
             {
                 continue;
@@ -428,29 +386,6 @@ public sealed class TaskExecutionService
         return failed;
     }
 
-    private List<(VerificationKind Kind, string? Command)> ResolveVerificationCommands(Repo repo, RepoConfig repoConfig, Module? module)
-    {
-        var platform = OperatingSystem.IsWindows() ? "windows" : "linux";
-        VerifyCommands? baseCommands = null;
-        if (repoConfig.Verify.TryGetValue(platform, out var platformCommands))
-        {
-            baseCommands = platformCommands;
-        }
-        else if (repoConfig.Verify.TryGetValue("default", out var defaultCommands))
-        {
-            baseCommands = defaultCommands;
-        }
-
-        var moduleCommands = module is null ? null : JsonUtil.Deserialize<VerifyCommands>(module.VerifyJson);
-        return new List<(VerificationKind, string?)>
-        {
-            (VerificationKind.Build, moduleCommands?.Build ?? baseCommands?.Build),
-            (VerificationKind.Test, moduleCommands?.Test ?? baseCommands?.Test),
-            (VerificationKind.Lint, moduleCommands?.Lint ?? baseCommands?.Lint),
-            (VerificationKind.Security, moduleCommands?.Security ?? baseCommands?.Security)
-        };
-    }
-
     private AgentKind ResolveAgentKind()
     {
         if (_config.Agents.UseFake)
@@ -476,51 +411,6 @@ public sealed class TaskExecutionService
         return new ProcessRequest("/bin/bash", new[] { "-lc", command }, workingDirectory, Timeout: timeout);
     }
 
-    private static string BuildPrompt(WorkTask task, Repo repo, TaskRepo taskRepo, RepoConfig repoConfig, Module? module)
-    {
-        var builder = new StringBuilder();
-        builder.AppendLine("# Autofix task");
-        builder.AppendLine();
-        builder.AppendLine($"- Task-Id: `{task.Id}`");
-        builder.AppendLine($"- Project: `{repo.ProjectId}`");
-        builder.AppendLine($"- Repo: `{repo.ConfigId}` ({repo.Role}, {repo.Stack})");
-        builder.AppendLine($"- Branch: `{taskRepo.Branch}`");
-        builder.AppendLine();
-        builder.AppendLine("## Goal");
-        builder.AppendLine();
-        builder.AppendLine(task.Spec);
-        builder.AppendLine();
-        if (!string.IsNullOrWhiteSpace(task.Acceptance))
-        {
-            builder.AppendLine("## Acceptance criteria");
-            builder.AppendLine();
-            builder.AppendLine(task.Acceptance);
-            builder.AppendLine();
-        }
-
-        if (module is not null)
-        {
-            builder.AppendLine($"## Module\n\n{module.Name}\n");
-        }
-
-        builder.AppendLine("## Constraints");
-        builder.AppendLine();
-        builder.AppendLine("- Work only inside this repository and worktree.");
-        builder.AppendLine("- Do not push, merge, deploy, or modify CI/CD or secrets.");
-        builder.AppendLine("- Prefer small, focused changes with tests where appropriate.");
-        builder.AppendLine("- If blocked, write a clear question in the result file.");
-        builder.AppendLine();
-        builder.AppendLine("## Verification");
-        builder.AppendLine();
-        builder.AppendLine("The platform will run the configured build/test commands after you finish. You may run them yourself as well.");
-        builder.AppendLine();
-        builder.AppendLine("## Completion contract");
-        builder.AppendLine();
-        builder.AppendLine("Write the final result to `.autofix/result.json` using `.autofix/result.schema.json`.");
-        builder.AppendLine("`status=done` means you believe the work is complete; the platform may still reject it after verification.");
-        return builder.ToString();
-    }
-
     private static string BuildReviewDescription(WorkTask task, Run run, CommitInfo commit)
     {
         return $"""
@@ -537,41 +427,4 @@ public sealed class TaskExecutionService
         """;
     }
 
-    private const string ResultSchema = """
-    {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "type": "object",
-      "required": ["status", "summary", "changedFiles", "verification", "risks"],
-      "properties": {
-        "status": { "enum": ["done", "blocked", "needs_input", "failed"] },
-        "summary": { "type": "string" },
-        "changedFiles": { "type": "array", "items": { "type": "string" } },
-        "verification": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "required": ["command", "ok"],
-            "properties": {
-              "command": { "type": "string" },
-              "ok": { "type": "boolean" },
-              "note": { "type": "string" }
-            }
-          }
-        },
-        "risks": { "type": "array", "items": { "type": "string" } },
-        "questions": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "id": { "type": "string" },
-              "question": { "type": "string" },
-              "options": { "type": "array", "items": { "type": "string" } }
-            }
-          }
-        },
-        "remaining": { "type": "array", "items": { "type": "string" } }
-      }
-    }
-    """;
 }

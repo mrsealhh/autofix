@@ -16,13 +16,37 @@ public static class AutofixConfigLoader
             resolved = Environment.GetEnvironmentVariable("AUTOFIX_CONFIG");
         }
 
+        var explicitPath = !string.IsNullOrWhiteSpace(resolved);
         if (string.IsNullOrWhiteSpace(resolved))
         {
-            resolved = Path.Combine(Directory.GetCurrentDirectory(), "autofix.yaml");
+            resolved = Path.Combine(FindRepositoryRoot(), "autofix.yaml");
+        }
+        else if (!Path.IsPathRooted(resolved))
+        {
+            var candidate = Path.Combine(FindRepositoryRoot(), resolved);
+            if (File.Exists(candidate))
+            {
+                resolved = candidate;
+            }
+            else
+            {
+                var upwards = FindFileUpwards(resolved);
+                if (upwards is not null)
+                {
+                    resolved = upwards;
+                }
+            }
         }
 
         if (!File.Exists(resolved))
         {
+            if (explicitPath)
+            {
+                throw new FileNotFoundException(
+                    $"Autofix config file was not found: {resolved} " +
+                    $"(base={AppContext.BaseDirectory}, cwd={Directory.GetCurrentDirectory()}, root={FindRepositoryRoot()})");
+            }
+
             return CreateDefault();
         }
 
@@ -87,20 +111,43 @@ public static class AutofixConfigLoader
 
     public static string FindRepositoryRoot()
     {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null)
+        foreach (var start in new[] { AppContext.BaseDirectory, Directory.GetCurrentDirectory() })
         {
-            if (File.Exists(Path.Combine(directory.FullName, "Autofix.sln")) ||
-                File.Exists(Path.Combine(directory.FullName, "Autofix.slnx")) ||
-                Directory.Exists(Path.Combine(directory.FullName, "skills")))
+            var directory = new DirectoryInfo(start);
+            while (directory is not null)
             {
-                return directory.FullName;
-            }
+                if (File.Exists(Path.Combine(directory.FullName, "Autofix.sln")) ||
+                    File.Exists(Path.Combine(directory.FullName, "Autofix.slnx")) ||
+                    Directory.Exists(Path.Combine(directory.FullName, "skills")))
+                {
+                    return directory.FullName;
+                }
 
-            directory = directory.Parent;
+                directory = directory.Parent;
+            }
         }
 
         return Directory.GetCurrentDirectory();
+    }
+
+    private static string? FindFileUpwards(string relativePath)
+    {
+        foreach (var start in new[] { AppContext.BaseDirectory, Directory.GetCurrentDirectory() })
+        {
+            var directory = new DirectoryInfo(start);
+            while (directory is not null)
+            {
+                var candidate = Path.Combine(directory.FullName, relativePath);
+                if (File.Exists(candidate))
+                {
+                    return candidate;
+                }
+
+                directory = directory.Parent;
+            }
+        }
+
+        return null;
     }
 
     private static void ResolveRelativePaths(AutofixConfig config, string baseDirectory)

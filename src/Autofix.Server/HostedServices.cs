@@ -165,7 +165,10 @@ public sealed class DemoService
             ?? throw new InvalidOperationException("No enabled repo in configuration.");
         await EnsureDemoRepositoryAsync(repoConfig, cancellationToken);
 
-        var runner = await _db.Runners.FirstOrDefaultAsync(r => r.Name == "demo-runner", cancellationToken);
+        var runner = await _db.Runners
+            .Where(r => !r.Paused && r.Status == Domain.RunnerStatus.Online)
+            .OrderByDescending(r => r.AutoAccept)
+            .FirstOrDefaultAsync(cancellationToken);
         if (runner is null)
         {
             runner = new Domain.Runner
