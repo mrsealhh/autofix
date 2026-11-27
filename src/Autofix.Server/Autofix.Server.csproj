@@ -10,5 +10,6 @@
     <ProjectReference Include="..\Autofix.Application\Autofix.Application.csproj" />
     <ProjectReference Include="..\Autofix.Infrastructure\Autofix.Infrastructure.csproj" />
     <ProjectReference Include="..\Autofix.Agents\Autofix.Agents.csproj" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15" PrivateAssets="all" />
   </ItemGroup>
 </Project>

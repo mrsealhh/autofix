@@ -86,6 +86,20 @@ Agent 最终必须写 `.autofix/result.json`（Schema 在运行时生成），�
 
 ---
 
+## 数据库迁移
+
+```powershell
+dotnet tool restore
+$env:AUTOFIX_DESIGN_PROVIDER = 'postgres'
+dotnet ef migrations add <Name> `
+  --project src/Autofix.Infrastructure `
+  --startup-project src/Autofix.Server `
+  --context AutofixDbContext `
+  --output-dir Migrations/Postgres
+```
+
+服务端在 PostgreSQL 下启动时自动 `MigrateAsync()`；SQLite 使用 `EnsureCreated()`。
+
 ## 常用 CLI
 
 ```powershell
@@ -249,7 +263,7 @@ dotnet run --project src/Autofix.Mcp
 ## 已知边界
 
 - 远程 Runner 已支持 claim/complete；真实 GitLab 的 MR/合并链路仍需实例联调。
-- EF Core 使用 `EnsureCreated`，生产前切正式 Migrations。
+- PostgreSQL 使用正式 EF Migrations（`src/Autofix.Infrastructure/Migrations/Postgres`）；SQLite 本地仍用 `EnsureCreated`。
 - Web 看板是单页轮询版；M1 接 SignalR 实时流。
 - MCP Server 暂为占位。
 - Docker/PostgreSQL Compose 未在本机实际启动验证（本机无 Docker）。

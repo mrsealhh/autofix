@@ -94,7 +94,7 @@ dotnet run --project src/Autofix.Cli -- publish execute --order order.json
 ## 4. 尚未完成（下一阶段）
 
 1. **真实 SCM 联调**：GitLab/GitHub/Gitee Provider 已实现，但本机无实例，未验证真实 MR/PR/合并/Webhook。
-2. **正式 EF Migrations**：目前 `EnsureCreated`，生产前切 Migrations。
+2. **SQLite Migrations**：PostgreSQL 已有正式 Migrations；SQLite 仍用 `EnsureCreated`（本地开发足够，生产统一用 PG）。
 3. **真实 PostgreSQL/Compose 联调**：本机无 Docker/psql；Provider 与 Compose 已写好但未实测。
 4. **SignalR 实时流**：看板目前轮询。
 5. **会话级 Resume**：NeedsInput 回答会重新生成 Offer/新 Run，复用本机 worktree，但不保证续接原 Agent 会话（可在后续接 `--resume`/session affinity）。

@@ -2,6 +2,7 @@ using Autofix.Agents;
 using Autofix.Application;
 using Autofix.Infrastructure;
 using Autofix.Server;
+using Microsoft.EntityFrameworkCore;
 
 var configPath = GetArg(args, "--config") ?? Environment.GetEnvironmentVariable("AUTOFIX_CONFIG");
 var config = AutofixConfigLoader.Load(configPath);
@@ -27,7 +28,16 @@ var app = builder.Build();
 await using (var scope = app.Services.CreateAsyncScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AutofixDbContext>();
-    await db.Database.EnsureCreatedAsync();
+    var providerName = db.Database.ProviderName ?? string.Empty;
+    if (providerName.Contains("Npgsql", StringComparison.OrdinalIgnoreCase))
+    {
+        await db.Database.MigrateAsync();
+    }
+    else
+    {
+        await db.Database.EnsureCreatedAsync();
+    }
+
     await ConfigSeeder.SeedAsync(db, config);
 }
 

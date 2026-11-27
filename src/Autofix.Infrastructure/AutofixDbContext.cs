@@ -147,9 +147,20 @@ public sealed class AutofixDbContextFactory : Microsoft.EntityFrameworkCore.Desi
 {
     public AutofixDbContext CreateDbContext(string[] args)
     {
-        var options = new DbContextOptionsBuilder<AutofixDbContext>()
-            .UseSqlite("Data Source=autofix-design.db")
-            .Options;
-        return new AutofixDbContext(options);
+        var provider = Environment.GetEnvironmentVariable("AUTOFIX_DESIGN_PROVIDER") ?? "sqlite";
+        var builder = new DbContextOptionsBuilder<AutofixDbContext>();
+        if (string.Equals(provider, "postgres", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(provider, "postgresql", StringComparison.OrdinalIgnoreCase))
+        {
+            var connection = Environment.GetEnvironmentVariable("AUTOFIX_DESIGN_CONNECTION")
+                ?? "Host=localhost;Port=5432;Database=autofix;Username=autofix;Password=autofix";
+            builder.UseNpgsql(connection);
+        }
+        else
+        {
+            builder.UseSqlite(Environment.GetEnvironmentVariable("AUTOFIX_DESIGN_CONNECTION") ?? "Data Source=autofix-design.db");
+        }
+
+        return new AutofixDbContext(builder.Options);
     }
 }
