@@ -1,0 +1,97 @@
+# Autofix 实施状态（M0 + M1 切片）
+
+- 日期：2026-11-28
+- 代码位置：`F:\gitlab\autofix\autofix`
+- 架构依据：Desktop `AICoding\autofix` 下 v1.0–v1.3 文档
+- 当前提交：`7868b12` / `47d83e2`
+
+## 1. 已完成能力
+
+| 能力 | 状态 | 说明 |
+|---|---|---|
+| 项目/仓库/模块注册 | 完成 | `autofix.yaml` → SQLite/PostgreSQL；启动时同步 |
+| 需求收件箱 | 完成 | `POST /api/requirements`；显式/关键词/单项目兜底路由 |
+| 多仓任务 | 完成 | `TaskRepo[]`，每仓独立分支与 worktree |
+| 个人 Runner 接单 | 完成 | `JobOffer` offered/accepted/declined/expired；默认不强制派发 |
+| Agent 适配 | 完成 | opencode / Claude Code / Codex 命令构建与 JSONL 解析；Fake Agent |
+| 隔离执行 | 完成 | git worktree + bootstrap + `.autofix` 结果契约 |
+| 平台验证 | 完成 | build/test/lint/security；日志落盘；失败回灌 |
+| 提交 | 完成 | 平台 commit + trailers；无远端保留本地提交 |
+| Merge Request | 完成 | GitLab Provider；token 缺失时跳过并保留本地提交 |
+| 自动合并策略 | 完成 | 风险评分、受保护路径/迁移/依赖阻断、人工兜底 |
+| Assisted Publish | 完成 | Ed25519 签名发布单 + Skill 哈希 + 部署机执行 + 健康检查 |
+| 发布单防重 | 完成 | 部署机 `.executed` 标记，需 `--force` 才能重跑 |
+| GitLab Webhook | 完成 | MR 合并事件回写任务状态；Token 常量时间校验 |
+| 通知 | 完成 | Outbox + 站内 + 可选 Webhook |
+| Web 看板 | 完成 | 任务/Offer/Runner/发布单/通知；一键 Demo、接单/拒绝 |
+| 审计 | 完成 | Task 迁移、Offer、Commit、Merge、Publish 全记录 |
+| 跨平台 | 完成（编译） | `win-x64` / `linux-x64`；Windows Service/systemd 预留 |
+| 测试 | 完成 | 22 个单元测试全部通过 |
+
+## 2. 已验证的端到端链路
+
+在 Windows 本机（端口 5192）实际跑通：
+
+```
+需求 → 路由(DEMO) → Task + TaskRepo
+  → JobOffer(demo-runner) → 接单 → Run
+  → worktree(demo-repo) → Fake Agent 写入 demo-greeting.txt
+  → 平台验证 `echo verify-ok` (Passed)
+  → commit (Task-Id/Run-Id/Agent trailers)
+  → 合并策略 score=0, allowed=true
+  → 自动合并 (本地无 PR → TaskRepo=Merged, Task=Merged)
+  → 自动生成发布单 (publish-noop, Ed25519 签名)
+  → CLI publish execute → 签名/哈希/有效期校验
+  → POST result → 健康检查(无后置条件) → Release Verified
+```
+
+验证命令：
+
+```powershell
+dotnet build -c Release
+dotnet test -c Release
+
+dotnet run --project src/Autofix.Server
+dotnet run --project src/Autofix.Cli -- demo
+
+dotnet run --project src/Autofix.Cli -- publish list
+dotnet run --project src/Autofix.Cli -- publish prepare <taskId> --skill publish-noop --output order.json
+dotnet run --project src/Autofix.Cli -- publish execute --order order.json
+```
+
+## 3. 关键实现位置
+
+| 主题 | 文件 |
+|---|---|
+| 领域实体/状态机 | `src/Autofix.Domain/Entities.cs`、`Lifecycles.cs` |
+| 路由 | `src/Autofix.Application/RoutingService.cs` |
+| 任务/接单 | `TaskService.cs`、`OfferService.cs` |
+| 执行 | `TaskExecutionService.cs` |
+| 合并策略/合并 | `ReleaseService.cs`（`MergePolicyService`）、`MergeService.cs` |
+| 发布单/签名 | `ReleaseService.cs`、`Infrastructure/PublishInfrastructure.cs` |
+| Agent 适配 | `src/Autofix.Agents/*` |
+| Git/Worktree/SCM | `Infrastructure/GitService.cs`、`WorkspaceService.cs`、`GitLabScmProvider.cs` |
+| API/看板 | `src/Autofix.Server/ApiEndpoints.cs`、`wwwroot/index.html` |
+| GitLab 机器人 | `scripts/gitlab-bot-bootstrap.ps1`、`docs/gitlab-bot-setup.md` |
+| 发布 Skill 样例 | `skills/publish-demo`、`publish-demo-linux`、`publish-noop` |
+
+## 4. 尚未完成（下一阶段）
+
+1. **远程 Runner 执行**：当前 `server.executionMode=local`，Runner 只注册/心跳/接单；远程执行需要 Job 下发协议与 Runner 侧执行器（M1）。
+2. **正式 EF Migrations**：目前 `EnsureCreated`，生产前切 Migrations。
+3. **真实 GitLab/PostgreSQL 联调**：本机无 GitLab 实例、无 Docker/psql；Provider 与 Compose 已写好但未实测。
+4. **SignalR 实时流**：看板目前轮询。
+5. **人工问答/恢复**：Agent `needs_input` 的提问与 resume 流程未接。
+6. **发布环境锁/批量窗口/回滚单**：数据结构已预留，流程未完整实现。
+7. **MCP Server**：`Autofix.Mcp` 为占位，工具清单见其 README。
+8. **RBAC/SSO**：当前只有静态 API Token；团队多用户需补用户/角色/项目成员鉴权。
+9. **Worktree 清理策略**：当前保留，需按保留天数/磁盘配额回收。
+10. **移动端发布**：仅预留平台/审批字段，未接 APK/TestFlight。
+
+## 5. 已知注意事项
+
+- `dotnet run --project` 的工作目录是项目目录，配置中的相对路径会按配置文件所在目录解析；默认配置使用仓库根的绝对路径。
+- 个人 Runner 应以登录用户身份运行，否则读不到 Claude/Codex/opencode 登录态。
+- 发布签名私钥在 `data/release-ed25519.key`，丢失后旧发布单无法验证；需备份并限制 ACL。
+- GitLab 无管理员时使用 `-Mode ProjectTokens`（每个仓库一个项目访问令牌）。
+- Docker/Compose 需要把仓库目录挂载到容器内的 `path` 配置位置。

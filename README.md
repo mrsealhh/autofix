@@ -223,7 +223,7 @@ web 看板：src/Autofix.Server/wwwroot/index.html
   -OutputConfigPath .\autofix.gitlab.yaml
 ```
 
-详见 [docs/gitlab-bot-setup.md](docs/gitlab-bot-setup.md)。
+详见 [docs/gitlab-bot-setup.md](docs/gitlab-bot-setup.md)；实施状态与验证记录见 [docs/IMPLEMENTATION-STATUS.md](docs/IMPLEMENTATION-STATUS.md)。
 
 ---
 
