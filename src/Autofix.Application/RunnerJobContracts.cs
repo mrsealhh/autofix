@@ -60,6 +60,9 @@ public sealed class RunnerRepoResult
     public List<string> Files { get; set; } = new();
     public bool Pushed { get; set; }
     public bool Success { get; set; }
+    public bool NeedsInput { get; set; }
+    public string? QuestionsJson { get; set; }
+    public string? Summary { get; set; }
     public string? Error { get; set; }
     public List<RunnerVerificationResult> Verifications { get; set; } = new();
 }
@@ -67,8 +70,10 @@ public sealed class RunnerRepoResult
 public sealed class RunnerJobResultRequest
 {
     public bool Success { get; set; }
+    public bool NeedsInput { get; set; }
     public string Summary { get; set; } = string.Empty;
     public string? Error { get; set; }
+    public string? QuestionsJson { get; set; }
     public long InputTokens { get; set; }
     public long OutputTokens { get; set; }
     public List<RunnerRepoResult> Repos { get; set; } = new();

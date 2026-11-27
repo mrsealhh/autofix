@@ -114,6 +114,25 @@ public sealed class TaskExecutionService
 
             await _completion.CompleteAfterReviewAsync(task, taskRepos, cancellationToken);
         }
+        catch (NeedsInputException ex)
+        {
+            run.Status = RunStatus.Succeeded;
+            run.EndedAt = _clock.UtcNow;
+            run.Summary = ex.Message;
+            task.Status = TaskLifecycleStatus.NeedsInput;
+            task.UpdatedAt = _clock.UtcNow;
+
+            _notifications.Queue("run.needs_input", null, task.Title, new
+            {
+                taskId = task.Id,
+                runId = run.Id,
+                questions = JsonUtil.Deserialize<object>(ex.QuestionsJson)
+            });
+            _audit.Add(ActorType.Agent, "agent", "run.needs_input", run.Id.ToString(), null, new { taskId = task.Id });
+            await _db.SaveChangesAsync(CancellationToken.None);
+            _logger.LogInformation("Run {RunId} is waiting for human input.", run.Id);
+            return;
+        }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             run.Status = RunStatus.Failed;
@@ -197,6 +216,14 @@ public sealed class TaskExecutionService
         if (!string.IsNullOrWhiteSpace(execution.Summary))
         {
             run.Summary = execution.Summary;
+        }
+
+        var inspection = AgentResultInspector.Inspect(execution.StructuredResultJson);
+        if (string.Equals(inspection.Status, "needs_input", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new NeedsInputException(
+                inspection.Summary ?? "Agent needs input.",
+                inspection.QuestionsJson);
         }
 
         if (!execution.Success)

@@ -24,11 +24,13 @@
 | Assisted Publish | 完成 | Ed25519 签名发布单 + Skill 哈希 + 部署机执行 + 健康检查 |
 | 发布单防重 | 完成 | 部署机 `.executed` 标记，需 `--force` 才能重跑 |
 | GitLab Webhook | 完成 | MR 合并事件回写任务状态；Token 常量时间校验 |
+| NeedsInput 闭环 | 完成 | Agent 提问 → 任务 NeedsInput → 人工回答 → 重新 Offer → 继续执行 |
+| MCP Server | 完成 | 9 个 stdio 工具；已用 MCP C# 客户端验证发现 |
 | 通知 | 完成 | Outbox + 站内 + 可选 Webhook |
-| Web 看板 | 完成 | 任务/Offer/Runner/发布单/通知；一键 Demo、接单/拒绝 |
+| Web 看板 | 完成 | 任务/Offer/Runner/发布单/通知；一键 Demo、接单/拒绝/回答 |
 | 审计 | 完成 | Task 迁移、Offer、Commit、Merge、Publish 全记录 |
 | 跨平台 | 完成（编译） | `win-x64` / `linux-x64`；Windows Service/systemd 预留 |
-| 测试 | 完成 | 23 个单元测试全部通过 |
+| 测试 | 完成 | 26 个单元测试全部通过 |
 
 ## 2. 已验证的端到端链路
 
@@ -95,12 +97,11 @@ dotnet run --project src/Autofix.Cli -- publish execute --order order.json
 2. **正式 EF Migrations**：目前 `EnsureCreated`，生产前切 Migrations。
 3. **真实 PostgreSQL/Compose 联调**：本机无 Docker/psql；Provider 与 Compose 已写好但未实测。
 4. **SignalR 实时流**：看板目前轮询。
-5. **人工问答/恢复**：Agent `needs_input` 的提问与 resume 流程未接。
+5. **会话级 Resume**：NeedsInput 回答会重新生成 Offer/新 Run，复用本机 worktree，但不保证续接原 Agent 会话（可在后续接 `--resume`/session affinity）。
 6. **发布环境锁/批量窗口/回滚单**：数据结构已预留，流程未完整实现。
-7. **MCP Server**：`Autofix.Mcp` 为占位，工具清单见其 README。
-8. **RBAC/SSO**：当前只有静态 API Token；团队多用户需补用户/角色/项目成员鉴权。
-9. **Worktree 清理策略**：当前保留，需按保留天数/磁盘配额回收。
-10. **移动端发布**：仅预留平台/审批字段，未接 APK/TestFlight。
+7. **RBAC/SSO**：当前只有静态 API Token；团队多用户需补用户/角色/项目成员鉴权。
+8. **Worktree 清理策略**：当前保留，需按保留天数/磁盘配额回收。
+9. **移动端发布**：仅预留平台/审批字段，未接 APK/TestFlight。
 
 ## 5. 已知注意事项
 

@@ -1,6 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>autofix-mcp</AssemblyName>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Autofix.Domain\Autofix.Domain.csproj" />
     <ProjectReference Include="..\Autofix.Application\Autofix.Application.csproj" />
+    <PackageReference Include="ModelContextProtocol" Version="2.4.0" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.15" />
   </ItemGroup>
 </Project>

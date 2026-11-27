@@ -18,6 +18,7 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<MergeService>();
         services.AddScoped<TaskCompletionService>();
         services.AddScoped<RunnerJobService>();
+        services.AddScoped<AnswerService>();
         return services;
     }
 }

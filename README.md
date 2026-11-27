@@ -22,6 +22,8 @@
 - **自动合并策略**：风险评分 + 受保护路径/迁移/依赖硬阻断；命中后转人工。
 - **Assisted Publish**：Ed25519 签名发布单 + Skill 哈希校验 + 部署机执行 + 健康检查 + 结果回传。
 - **GitLab Webhook**：MR 合并事件回写任务状态（Token 校验 + 常量时间比较）。
+- **NeedsInput 闭环**：Agent 提问 → 任务挂起 → 人工回答 → 重新生成 Offer 继续执行。
+- **MCP Server**：9 个 stdio 工具，外部 Agent/IDE 可查询任务、接单、回答、看发布单。
 - **通知**：Outbox + 站内通知 + 可选 Webhook（企微/钉钉/飞书/Slack 中转）。
 - **Web 看板**：任务/Offer/Runner/通知，支持一键 Demo、接单/拒绝、查看事件与验证。
 - **审计/事件**：Task 状态迁移、Commit、Offer、Run 事件全记录。
@@ -230,6 +232,16 @@ web 看板：src/Autofix.Server/wwwroot/index.html
 ```
 
 详见 [docs/gitlab-bot-setup.md](docs/gitlab-bot-setup.md)；实施状态与验证记录见 [docs/IMPLEMENTATION-STATUS.md](docs/IMPLEMENTATION-STATUS.md)。
+
+## MCP Server
+
+`src/Autofix.Mcp` 提供 stdio MCP 服务端（9 个工具：任务查询/创建、Offer 接单、NeedsInput 回答、发布单、Runner、合并策略）。
+
+```powershell
+dotnet run --project src/Autofix.Mcp
+```
+
+客户端配置见 [src/Autofix.Mcp/README.md](src/Autofix.Mcp/README.md) 或 `samples/mcp.config.json`。已用 MCP C# 客户端验证工具发现。
 
 ---
 

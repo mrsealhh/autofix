@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "autofix": {
+      "command": "dotnet",
+      "args": [
+        "run",
+        "--project",
+        "src/Autofix.Mcp",
+        "--no-build"
+      ],
+      "env": {
+        "AUTOFIX_SERVER": "http://localhost:5080",
+        "AUTOFIX_API_TOKEN": ""
+      }
+    }
+  }
+}

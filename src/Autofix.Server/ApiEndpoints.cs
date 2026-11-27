@@ -82,6 +82,17 @@ public static class ApiEndpoints
             return task is null ? Results.NotFound() : Results.Ok(task);
         });
 
+        app.MapPost("/api/tasks/{id:guid}/answer", async (
+            Guid id,
+            AnswerRequest request,
+            HttpContext http,
+            AnswerService answers,
+            CancellationToken ct) =>
+        {
+            var offer = await answers.AnswerAsync(id, request, GetActor(http), ct);
+            return Results.Ok(offer);
+        });
+
         app.MapPost("/api/tasks/{id:guid}/offer", async (
             Guid id,
             CreateOfferRequest request,

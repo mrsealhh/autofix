@@ -68,6 +68,7 @@ static async Task RunDemoAsync(string server, string? token)
             task.Status is TaskLifecycleStatus.Review
                 or TaskLifecycleStatus.Merged
                 or TaskLifecycleStatus.Verified
+                or TaskLifecycleStatus.NeedsInput
                 or TaskLifecycleStatus.Done
                 or TaskLifecycleStatus.Failed
                 or TaskLifecycleStatus.Cancelled)
@@ -114,6 +115,21 @@ static async Task RunTaskCommandAsync(string[] args, string server, string? toke
             }
 
             PrintTask(task);
+            break;
+        }
+        case "answer":
+        {
+            var id = ParseGuid(args.ElementAtOrDefault(1));
+            var answer = GetOption(args, "--text") ?? GetOption(args, "--answer");
+            if (string.IsNullOrWhiteSpace(answer))
+            {
+                Console.WriteLine("Usage: autofix task answer <id> --text \"...\"");
+                return;
+            }
+
+            using var response = await http.PostAsJsonAsync($"/api/tasks/{id}/answer", new { answer });
+            var body = await response.Content.ReadAsStringAsync();
+            Console.WriteLine(response.IsSuccessStatusCode ? body : $"Answer failed: {(int)response.StatusCode} {body}");
             break;
         }
         case "create":
@@ -535,6 +551,7 @@ static void PrintHelp()
     Usage:
       autofix demo [--server http://localhost:5080] [--token ...]
       autofix task list|show <id>|create --title "..." [--body "..."] [--project KEY]
+      autofix task answer <id> --text "..."
       autofix offer list|accept <id>
       autofix runner list|register --name ... [--workspace ...] [--owner ...]
       autofix publish list|show <id>|prepare <taskId> [--skill publish-demo] [--output order.json]

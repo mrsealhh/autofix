@@ -40,6 +40,14 @@ public sealed class RunnerJobExecutor
                 result.InputTokens += repoResult.InputTokens;
                 result.OutputTokens += repoResult.OutputTokens;
 
+                if (repoResult.NeedsInput)
+                {
+                    result.NeedsInput = true;
+                    result.QuestionsJson = repoResult.QuestionsJson;
+                    result.Summary = repoResult.Summary ?? "Agent needs input.";
+                    break;
+                }
+
                 if (!repoResult.Success)
                 {
                     result.Success = false;
@@ -144,6 +152,16 @@ public sealed class RunnerJobExecutor
 
             result.InputTokens = execution.InputTokens;
             result.OutputTokens = execution.OutputTokens;
+
+            var inspection = AgentResultInspector.Inspect(execution.StructuredResultJson);
+            if (string.Equals(inspection.Status, "needs_input", StringComparison.OrdinalIgnoreCase))
+            {
+                result.NeedsInput = true;
+                result.QuestionsJson = inspection.QuestionsJson;
+                result.Summary = inspection.Summary ?? "Agent needs input.";
+                result.Success = true;
+                return result;
+            }
 
             if (!execution.Success)
             {

@@ -165,6 +165,22 @@ public sealed class RunnerJobService
         run.InputTokens = request.InputTokens;
         run.OutputTokens = request.OutputTokens;
 
+        if (request.NeedsInput)
+        {
+            run.Status = RunStatus.Succeeded;
+            task.Status = TaskLifecycleStatus.NeedsInput;
+            task.UpdatedAt = _clock.UtcNow;
+            _notifications.Queue("run.needs_input", null, task.Title, new
+            {
+                taskId = task.Id,
+                runId = run.Id,
+                questions = JsonUtil.Deserialize<object>(request.QuestionsJson ?? "[]")
+            });
+            _audit.Add(ActorType.Runner, actor, "run.needs_input", run.Id.ToString(), null, new { taskId = task.Id });
+            await _db.SaveChangesAsync(cancellationToken);
+            return new TaskViewSummary(task.Id, task.Status);
+        }
+
         foreach (var repoResult in request.Repos)
         {
             var taskRepo = taskRepos.FirstOrDefault(tr => tr.Id == repoResult.TaskRepoId);

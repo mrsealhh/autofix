@@ -1,12 +1,48 @@
-# Autofix.Mcp（占位）
+# Autofix MCP Server
 
-M0 暂不暴露 MCP Server；该项目的目标是后续把控制平面能力开放给 Agent：
+`autofix-mcp` 是一个 **stdio MCP 服务端**，把 Autofix 控制平面开放给 Claude Desktop、Cursor、OpenCode 等支持 MCP 的客户端。
 
-- `task.get_context`：获取任务、仓库、验收标准
-- `task.report`：上报结构化结果
-- `task.ask`：向负责人提问
-- `publish.request`：申请发布
-- `publish.status`：查询发布单与验证结果
+## 配置
 
-实现时复用 `autofix-mcp` 的 stdio 模式（参考 gitpanel 的 MCP 服务端），
-使用 PAT 连接控制平面，不直接访问数据库或 Runner。
+```json
+{
+  "mcpServers": {
+    "autofix": {
+      "command": "dotnet",
+      "args": [
+        "run",
+        "--project",
+        "F:\\gitlab\\autofix\\autofix\\src\\Autofix.Mcp",
+        "--no-build"
+      ],
+      "env": {
+        "AUTOFIX_SERVER": "http://localhost:5080",
+        "AUTOFIX_API_TOKEN": ""
+      }
+    }
+  }
+}
+```
+
+发布后可把 `command` 换成 `autofix-mcp.exe`。
+
+## 工具
+
+| 工具 | 说明 |
+|---|---|
+| `task_list` | 任务列表（可按 status/project 过滤） |
+| `task_get` | 任务详情（repos/runs/events/verifications） |
+| `task_create` | 创建需求，自动路由并生成 Task |
+| `offer_list` | 待接单 Offer |
+| `offer_accept` | 接单并创建 Run |
+| `task_answer` | 回答 NeedsInput 任务 |
+| `publish_list` | 发布单列表 |
+| `runner_list` | Runner 列表 |
+| `merge_policy` | 合并策略评分与阻断项 |
+
+## 说明
+
+- 只通过 HTTP API 访问控制平面，不直接读数据库。
+- Token 走 `AUTOFIX_API_TOKEN`（服务端 `server.apiToken` 为空时可省略）。
+- 日志全部写 stderr，stdout 只保留 JSON-RPC。
+- 已验证：MCP 客户端可发现 9 个工具。
