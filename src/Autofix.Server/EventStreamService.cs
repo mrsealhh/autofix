@@ -13,10 +13,11 @@ public sealed class EventStreamService
     public (Guid Id, ChannelReader<SseEvent> Reader) Subscribe()
     {
         var id = Guid.NewGuid();
-        var channel = Channel.CreateUnbounded<SseEvent>(new UnboundedChannelOptions
+        var channel = Channel.CreateBounded<SseEvent>(new BoundedChannelOptions(256)
         {
             SingleReader = true,
-            SingleWriter = false
+            SingleWriter = false,
+            FullMode = BoundedChannelFullMode.DropOldest
         });
         _subscribers[id] = channel;
         return (id, channel.Reader);

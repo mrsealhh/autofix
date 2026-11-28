@@ -1,4 +1,5 @@
 using Autofix.Application;
+using Autofix.Domain;
 using Autofix.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 
@@ -124,6 +125,94 @@ public sealed class QueuedHostedService : BackgroundService
                 catch (Exception ex)
                 {
                     _logger.LogError(ex, "Background execution failed.");
+                }
+            }
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            // Normal shutdown.
+        }
+    }
+}
+
+public sealed class RunRecoveryService : BackgroundService
+{
+    private readonly IServiceScopeFactory _scopeFactory;
+    private readonly ILogger<RunRecoveryService> _logger;
+
+    public RunRecoveryService(IServiceScopeFactory scopeFactory, ILogger<RunRecoveryService> logger)
+    {
+        _scopeFactory = scopeFactory;
+        _logger = logger;
+    }
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(60));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(stoppingToken))
+            {
+                try
+                {
+                    await using var scope = _scopeFactory.CreateAsyncScope();
+                    var sp = scope.ServiceProvider;
+                    var db = sp.GetRequiredService<AutofixDbContext>();
+                    var clock = sp.GetRequiredService<IClock>();
+                    var config = sp.GetRequiredService<AutofixConfig>();
+                    var notifications = sp.GetRequiredService<NotificationService>();
+                    var audit = sp.GetRequiredService<AuditService>();
+                    var now = clock.UtcNow;
+
+                    var staleRunners = await db.Runners
+                        .Where(r => r.Status != Domain.RunnerStatus.Offline &&
+                                    r.LastHeartbeatAt != null &&
+                                    r.LastHeartbeatAt < now.AddSeconds(-90))
+                        .ToListAsync(stoppingToken);
+                    foreach (var runner in staleRunners)
+                    {
+                        runner.Status = Domain.RunnerStatus.Offline;
+                        audit.Add(ActorType.System, "recovery", "runner.offline", runner.Id.ToString(), null, new { runner.Name });
+                    }
+
+                    var cutoff = now.AddMinutes(-Math.Max(10, config.Execution.MaxRunMinutes));
+                    var stalledRuns = await db.Runs
+                        .Include(r => r.Task)
+                        .Where(r => r.Status == Domain.RunStatus.Running && r.StartedAt != null && r.StartedAt < cutoff)
+                        .ToListAsync(stoppingToken);
+                    foreach (var run in stalledRuns)
+                    {
+                        run.Status = Domain.RunStatus.Unknown;
+                        run.EndedAt = now;
+                        run.Summary = "Run stalled: runner heartbeat or execution timeout.";
+                        if (run.Task is not null)
+                        {
+                            run.Task.Status = Domain.TaskLifecycleStatus.Failed;
+                            run.Task.UpdatedAt = now;
+                            notifications.Queue("run.stalled", null, run.Task.Title, new
+                            {
+                                taskId = run.Task.Id,
+                                runId = run.Id,
+                                maxRunMinutes = config.Execution.MaxRunMinutes
+                            });
+                        }
+
+                        audit.Add(ActorType.System, "recovery", "run.stalled", run.Id.ToString(), null, new { run.Summary });
+                    }
+
+                    if (staleRunners.Count > 0 || stalledRuns.Count > 0)
+                    {
+                        await db.SaveChangesAsync(stoppingToken);
+                        _logger.LogWarning("Recovery: {Runners} runner(s) offline, {Runs} run(s) stalled.", staleRunners.Count, stalledRuns.Count);
+                    }
+                }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                {
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Run recovery sweep failed.");
                 }
             }
         }

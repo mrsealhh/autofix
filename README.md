@@ -256,7 +256,7 @@ web 看板：src/Autofix.Server/wwwroot/index.html
   -OutputConfigPath .\autofix.gitlab.yaml
 ```
 
-详见 [docs/gitlab-bot-setup.md](docs/gitlab-bot-setup.md)、[docs/scm-providers.md](docs/scm-providers.md)；实施状态与验证记录见 [docs/IMPLEMENTATION-STATUS.md](docs/IMPLEMENTATION-STATUS.md)。
+详见 [docs/gitlab-bot-setup.md](docs/gitlab-bot-setup.md)、[docs/scm-providers.md](docs/scm-providers.md)；实施状态与验证记录见 [docs/IMPLEMENTATION-STATUS.md](docs/IMPLEMENTATION-STATUS.md)；性能/交互评审见 [docs/PERFORMANCE-UX-REVIEW.md](docs/PERFORMANCE-UX-REVIEW.md)。
 
 ## 团队鉴权（最小 RBAC）
 

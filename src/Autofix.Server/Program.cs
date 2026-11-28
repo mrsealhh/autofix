@@ -3,6 +3,7 @@ using Autofix.Application;
 using Autofix.Infrastructure;
 using Autofix.Server;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.ResponseCompression;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 
@@ -18,6 +19,11 @@ builder.Services.AddAutofixApplication();
 builder.Services.AddAutofixAgents(config);
 builder.Services.AddSingleton<EventStreamService>();
 builder.Services.AddSingleton<IEventPublisher, ServerEventPublisher>();
+builder.Services.AddResponseCompression(options =>
+{
+    options.EnableForHttps = true;
+    options.MimeTypes = ResponseCompressionDefaults.MimeTypes.Concat(new[] { "application/json" });
+});
 builder.Services.AddScoped<DemoService>();
 
 var oidcEnabled = string.Equals(config.Server.Auth.Mode, "oidc", StringComparison.OrdinalIgnoreCase) &&
@@ -51,6 +57,7 @@ builder.Services.AddHostedService<OfferExpiryService>();
 builder.Services.AddHostedService<NotificationDispatchService>();
 builder.Services.AddHostedService<QueuedHostedService>();
 builder.Services.AddHostedService<ReleaseBatchSchedulerService>();
+builder.Services.AddHostedService<RunRecoveryService>();
 
 var app = builder.Build();
 
@@ -89,6 +96,7 @@ if (oidcEnabled)
     app.UseAuthorization();
 }
 
+app.UseResponseCompression();
 app.UseDefaultFiles();
 app.UseStaticFiles();
 app.UseMiddleware<ApiTokenMiddleware>();

@@ -112,6 +112,14 @@ public sealed class AutofixDbContext : DbContext, IAutofixDbContext
         modelBuilder.Entity<WorkTask>().HasIndex(t => t.Status);
         modelBuilder.Entity<TaskRepo>().HasIndex(t => new { t.TaskId, t.RepoId }).IsUnique();
         modelBuilder.Entity<JobOffer>().HasIndex(o => new { o.Status, o.ExpiresAt });
+        modelBuilder.Entity<JobOffer>().HasIndex(o => o.TaskId);
+        modelBuilder.Entity<AgentEvent>().HasIndex(e => new { e.RunId, e.Seq }).IsUnique();
+        modelBuilder.Entity<Verification>().HasIndex(v => v.RunId);
+        modelBuilder.Entity<ChangeSet>().HasIndex(c => c.TaskRepoId);
+        modelBuilder.Entity<PullRequest>().HasIndex(p => new { p.Provider, p.Number });
+        modelBuilder.Entity<PullRequest>().HasIndex(p => p.TaskRepoId);
+        modelBuilder.Entity<Run>().HasIndex(r => new { r.TaskId, r.StartedAt });
+        modelBuilder.Entity<Run>().HasIndex(r => new { r.Status, r.StartedAt });
         modelBuilder.Entity<Runner>().HasIndex(r => r.Name).IsUnique();
         modelBuilder.Entity<User>().HasIndex(u => u.Name).IsUnique();
         modelBuilder.Entity<ProjectMember>().HasIndex(m => new { m.ProjectId, m.UserId }).IsUnique();

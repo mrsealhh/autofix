@@ -202,21 +202,52 @@ public sealed class TaskExecutionService
         };
 
         var seq = 0L;
-        var execution = await _agentExecutor.ExecuteAsync(agentRequest, async evt =>
+        var pendingEvents = new List<AgentEvent>(32);
+        var lastFlush = _clock.UtcNow;
+
+        async Task FlushEventsAsync()
         {
-            seq++;
-            _db.AgentEvents.Add(new AgentEvent
+            if (pendingEvents.Count == 0)
             {
-                RunId = run.Id,
-                Seq = seq,
-                Type = evt.Type,
-                PayloadJson = string.IsNullOrWhiteSpace(evt.Text)
-                    ? evt.PayloadJson
-                    : JsonUtil.Serialize(new { text = evt.Text }),
-                CreatedAt = _clock.UtcNow
-            });
+                return;
+            }
+
+            _db.AgentEvents.AddRange(pendingEvents);
+            pendingEvents.Clear();
             await _db.SaveChangesAsync(cancellationToken);
-        }, cancellationToken);
+            lastFlush = _clock.UtcNow;
+        }
+
+        AgentExecutionResult execution;
+        try
+        {
+            execution = await _agentExecutor.ExecuteAsync(agentRequest, async evt =>
+            {
+                seq++;
+                pendingEvents.Add(new AgentEvent
+                {
+                    RunId = run.Id,
+                    Seq = seq,
+                    Type = evt.Type,
+                    PayloadJson = string.IsNullOrWhiteSpace(evt.Text)
+                        ? evt.PayloadJson
+                        : JsonUtil.Serialize(new { text = evt.Text }),
+                    CreatedAt = _clock.UtcNow
+                });
+
+                // Batch event writes: one DB round-trip / SSE broadcast per 25
+                // events or 250ms instead of one per token/tool event.
+                if (pendingEvents.Count >= 25 ||
+                    (_clock.UtcNow - lastFlush).TotalMilliseconds >= 250)
+                {
+                    await FlushEventsAsync();
+                }
+            }, cancellationToken);
+        }
+        finally
+        {
+            await FlushEventsAsync();
+        }
 
         run.InputTokens += execution.InputTokens;
         run.OutputTokens += execution.OutputTokens;

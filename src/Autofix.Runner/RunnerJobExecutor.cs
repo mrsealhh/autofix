@@ -130,31 +130,76 @@ public sealed class RunnerJobExecutor
                 : new ProcessAgentExecutor(_adapterFactory, _processRunner);
 
             var seq = 0L;
-            var execution = await executor.ExecuteAsync(new AgentExecutionRequest
+            var pendingEvents = new List<ReportEventRequest>(32);
+            var lastFlush = DateTimeOffset.UtcNow;
+
+            async Task FlushEventsAsync()
             {
-                Kind = kind,
-                WorkingDirectory = worktreePath,
-                Prompt = repo.Prompt,
-                Model = job.Model,
-                PermissionProfile = "work",
-                Timeout = TimeSpan.FromMinutes(Math.Max(1, job.TimeoutMinutes)),
-                SessionId = job.SessionId,
-                Resume = job.Resume,
-                OutputSchemaPath = Path.Combine(autofixDir, "result.schema.json"),
-                ResultPath = Path.Combine(autofixDir, "result.json")
-            }, async evt =>
-            {
-                seq++;
-                var payload = string.IsNullOrWhiteSpace(evt.Text)
-                    ? evt.PayloadJson
-                    : JsonUtil.Serialize(new { text = evt.Text });
-                await http.PostAsJsonAsync($"/api/runs/{job.RunId}/events", new ReportEventRequest
+                if (pendingEvents.Count == 0)
                 {
-                    Seq = seq,
-                    Type = evt.Type,
-                    PayloadJson = payload
+                    return;
+                }
+
+                var batch = pendingEvents.ToList();
+                pendingEvents.Clear();
+                try
+                {
+                    using var response = await http.PostAsJsonAsync(
+                        $"/api/runs/{job.RunId}/events/batch",
+                        batch,
+                        cancellationToken);
+                    if (!response.IsSuccessStatusCode)
+                    {
+                        Console.WriteLine($"Event batch failed: {(int)response.StatusCode}");
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"Event batch failed: {ex.Message}");
+                }
+
+                lastFlush = DateTimeOffset.UtcNow;
+            }
+
+            AgentExecutionResult execution;
+            try
+            {
+                execution = await executor.ExecuteAsync(new AgentExecutionRequest
+                {
+                    Kind = kind,
+                    WorkingDirectory = worktreePath,
+                    Prompt = repo.Prompt,
+                    Model = job.Model,
+                    PermissionProfile = "work",
+                    Timeout = TimeSpan.FromMinutes(Math.Max(1, job.TimeoutMinutes)),
+                    SessionId = job.SessionId,
+                    Resume = job.Resume,
+                    OutputSchemaPath = Path.Combine(autofixDir, "result.schema.json"),
+                    ResultPath = Path.Combine(autofixDir, "result.json")
+                }, async evt =>
+                {
+                    seq++;
+                    var payload = string.IsNullOrWhiteSpace(evt.Text)
+                        ? evt.PayloadJson
+                        : JsonUtil.Serialize(new { text = evt.Text });
+                    pendingEvents.Add(new ReportEventRequest
+                    {
+                        Seq = seq,
+                        Type = evt.Type,
+                        PayloadJson = payload
+                    });
+
+                    if (pendingEvents.Count >= 25 ||
+                        (DateTimeOffset.UtcNow - lastFlush).TotalMilliseconds >= 250)
+                    {
+                        await FlushEventsAsync();
+                    }
                 }, cancellationToken);
-            }, cancellationToken);
+            }
+            finally
+            {
+                await FlushEventsAsync();
+            }
 
             result.InputTokens = execution.InputTokens;
             result.OutputTokens = execution.OutputTokens;

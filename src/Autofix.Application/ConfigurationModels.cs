@@ -97,6 +97,7 @@ public sealed class ExecutionConfig
     public bool AutoAccept { get; set; }
     public int OfferTtlMinutes { get; set; } = 30;
     public int MaxConcurrentPerUser { get; set; } = 1;
+    public int MaxRunMinutes { get; set; } = 120;
     public FallbackConfig Fallback { get; set; } = new();
 }
 

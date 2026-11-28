@@ -1,129 +1,247 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="dark">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Autofix</title>
   <style>
     :root {
+      color-scheme: dark;
       --bg: #0b1020;
+      --bg-glow: #1a2a52;
       --panel: #121a2e;
       --panel-2: #17213a;
       --line: #24304d;
       --text: #e7ecf7;
       --muted: #8d9bb8;
       --accent: #5b8cff;
+      --accent-2: #6d9bff;
       --green: #35c48b;
       --yellow: #e8b84b;
       --red: #ef6363;
-      --purple: #a78bfa;
+      --ok-bg: #123f31;
+      --ok-line: #1d6b51;
+      --ok-fg: #b8f5dc;
+      --warn-bg: #3a2f12;
+      --warn-line: #6b5520;
+      --warn-fg: #ffe6a8;
+      --bad-bg: #3a1a22;
+      --bad-line: #6b2a35;
+      --bad-fg: #ffc9d1;
       --radius: 12px;
+      --shadow: 0 12px 30px rgba(0,0,0,.35);
       font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "PingFang SC", "Microsoft YaHei", sans-serif;
     }
+    :root[data-theme="light"] {
+      color-scheme: light;
+      --bg: #f4f7fc;
+      --bg-glow: #dbe7ff;
+      --panel: #ffffff;
+      --panel-2: #eef3fb;
+      --line: #d7e0ef;
+      --text: #162033;
+      --muted: #5b6b86;
+      --accent: #2f6fed;
+      --accent-2: #5b8cff;
+      --ok-bg: #e4f8ef;
+      --ok-line: #a8e2c8;
+      --ok-fg: #126b48;
+      --warn-bg: #fff5dc;
+      --warn-line: #ecd18d;
+      --warn-fg: #7a5a10;
+      --bad-bg: #ffe9ed;
+      --bad-line: #f0b5bf;
+      --bad-fg: #9c2438;
+      --shadow: 0 12px 30px rgba(31,45,70,.12);
+    }
     * { box-sizing: border-box; }
-    body { margin: 0; background: radial-gradient(1200px 600px at 20% -10%, #1a2a52 0%, var(--bg) 55%); color: var(--text); min-height: 100vh; }
-    header { position: sticky; top: 0; z-index: 5; backdrop-filter: blur(10px); background: rgba(11,16,32,.82); border-bottom: 1px solid var(--line); }
-    .bar { max-width: 1400px; margin: 0 auto; padding: 14px 20px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
-    .brand { font-weight: 800; letter-spacing: .3px; font-size: 18px; }
+    body {
+      margin: 0;
+      background: radial-gradient(1200px 600px at 20% -10%, var(--bg-glow) 0%, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 5;
+      backdrop-filter: blur(10px);
+      background: color-mix(in srgb, var(--bg) 82%, transparent);
+      border-bottom: 1px solid var(--line);
+    }
+    .bar { max-width: 1440px; margin: 0 auto; padding: 12px 20px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .brand { font-weight: 800; letter-spacing: .3px; font-size: 18px; white-space: nowrap; }
     .brand span { color: var(--accent); }
     .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); display: inline-block; margin-right: 6px; }
+    .pill.bad .dot { background: var(--red); }
     .spacer { flex: 1; }
-    input, button, select { font: inherit; }
-    input { background: var(--panel); border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 8px 10px; min-width: 220px; }
-    button { background: var(--panel-2); border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 8px 12px; cursor: pointer; }
+    input, button, select, textarea { font: inherit; }
+    input, textarea {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+    input { height: 36px; }
+    textarea { width: 100%; resize: vertical; min-height: 72px; line-height: 1.5; }
+    #apiToken { flex: 0 1 240px; min-width: 140px; }
+    button {
+      height: 36px;
+      background: var(--panel-2);
+      border: 1px solid var(--line);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 0 12px;
+      cursor: pointer;
+      transition: border-color .15s ease, transform .05s ease, background .15s ease;
+      white-space: nowrap;
+    }
     button:hover { border-color: var(--accent); }
-    button.primary { background: linear-gradient(180deg, #6d9bff, #4b7bec); border: none; color: white; font-weight: 600; }
-    button.good { background: #123f31; border-color: #1d6b51; color: #b8f5dc; }
-    button.bad { background: #3a1a22; border-color: #6b2a35; color: #ffc9d1; }
+    button:active { transform: translateY(1px); }
+    button.primary { background: linear-gradient(180deg, var(--accent-2), var(--accent)); border: none; color: white; font-weight: 600; }
+    button.good { background: var(--ok-bg); border-color: var(--ok-line); color: var(--ok-fg); }
+    button.bad { background: var(--bad-bg); border-color: var(--bad-line); color: var(--bad-fg); }
+    button.ghost { background: transparent; }
     button:disabled { opacity: .5; cursor: not-allowed; }
-    main { max-width: 1400px; margin: 0 auto; padding: 20px; display: grid; grid-template-columns: 1.35fr .9fr; gap: 18px; }
-    @media (max-width: 1000px) { main { grid-template-columns: 1fr; } }
-    .card { background: linear-gradient(180deg, rgba(23,33,58,.96), rgba(18,26,46,.96)); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
-    .card h2 { margin: 0; padding: 14px 16px; font-size: 14px; letter-spacing: .4px; color: var(--muted); text-transform: uppercase; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 8px; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    main { max-width: 1440px; margin: 0 auto; padding: 18px 20px 28px; display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(320px, .9fr); gap: 16px; align-items: start; }
+    .right { display: grid; gap: 16px; min-width: 0; }
+    .card { background: linear-gradient(180deg, color-mix(in srgb, var(--panel-2) 96%, transparent), color-mix(in srgb, var(--panel) 96%, transparent)); border: 1px solid var(--line); border-radius: var(--radius); min-width: 0; }
+    .card h2 { margin: 0; padding: 12px 14px; font-size: 13px; letter-spacing: .4px; color: var(--muted); text-transform: uppercase; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 8px; }
     .card h2 .count { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; font-size: 11px; color: var(--text); }
-    .list { max-height: 62vh; overflow: auto; }
-    .row { padding: 12px 16px; border-bottom: 1px solid rgba(36,48,77,.55); cursor: pointer; }
+    .card h2 .filter { margin-left: auto; height: 30px; font-size: 12px; min-width: 0; width: 180px; }
+    .list { max-height: 58vh; overflow: auto; overscroll-behavior: contain; }
+    .list.short { max-height: 28vh; }
+    .list.tiny { max-height: 20vh; }
+    .row { padding: 11px 14px; border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent); }
+    .row.clickable { cursor: pointer; }
     .row:last-child { border-bottom: none; }
-    .row:hover { background: rgba(91,140,255,.06); }
-    .row.active { background: rgba(91,140,255,.12); }
-    .row .title { display: flex; align-items: center; gap: 8px; font-weight: 600; }
-    .row .meta { color: var(--muted); font-size: 12px; margin-top: 4px; display: flex; gap: 10px; flex-wrap: wrap; }
-    .badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); white-space: nowrap; }
-    .s-Review, .s-ReadyToMerge, .s-Done, .s-Merged, .s-Verified { color: #b8f5dc; border-color: #1d6b51; background: #123f31; }
-    .s-Running, .s-Accepted, .s-Offered, .s-Deploying { color: #ffe6a8; border-color: #6b5520; background: #3a2f12; }
-    .s-Failed, .s-Cancelled, .s-Declined, .s-Expired { color: #ffc9d1; border-color: #6b2a35; background: #3a1a22; }
-    .s-Queued, .s-Pending, .s-Triaged, .s-Planned { color: #cfd9f5; }
-    .detail { padding: 16px; border-top: 1px solid var(--line); background: rgba(11,16,32,.45); }
-    .detail h3 { margin: 0 0 8px; font-size: 16px; }
-    .kv { display: grid; grid-template-columns: 120px 1fr; gap: 6px 10px; font-size: 13px; }
+    .row.clickable:hover { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+    .row.clickable:focus-visible { background: color-mix(in srgb, var(--accent) 12%, transparent); outline: none; }
+    .row.active { background: color-mix(in srgb, var(--accent) 12%, transparent); box-shadow: inset 3px 0 0 var(--accent); }
+    .row .title { display: flex; align-items: center; gap: 8px; font-weight: 600; min-width: 0; }
+    .row .title > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .row .meta { color: var(--muted); font-size: 12px; margin-top: 4px; display: flex; gap: 8px 12px; flex-wrap: wrap; overflow-wrap: anywhere; }
+    .badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--muted); white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+    .s-Review, .s-ReadyToMerge, .s-Ready, .s-Done, .s-Merged, .s-Verified, .s-Executed { color: var(--ok-fg); border-color: var(--ok-line); background: var(--ok-bg); }
+    .s-Running, .s-Accepted, .s-Offered, .s-Deploying, .s-Pending, .s-Prepared, .s-Preparing { color: var(--warn-fg); border-color: var(--warn-line); background: var(--warn-bg); }
+    .s-Failed, .s-Cancelled, .s-Declined, .s-Expired, .s-RolledBack, .s-Offline, .s-Unknown, .s-Blocked { color: var(--bad-fg); border-color: var(--bad-line); background: var(--bad-bg); }
+    .s-NeedsInput, .s-PartiallyMerged { color: var(--warn-fg); border-color: var(--warn-line); background: var(--warn-bg); }
+    .s-Queued, .s-Triaged, .s-Planned, .s-Busy, .s-Paused { color: var(--text); }
+    .detail { padding: 14px; border-top: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 45%, transparent); }
+    .detail h3 { margin: 0 0 8px; font-size: 16px; word-break: break-word; }
+    .kv { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 6px 10px; font-size: 13px; }
     .kv .k { color: var(--muted); }
-    .repo { border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin-top: 10px; background: var(--panel); }
+    .kv .v { white-space: pre-wrap; overflow-wrap: anywhere; }
+    .repo { border: 1px solid var(--line); border-radius: 8px; padding: 10px; margin-top: 10px; background: var(--panel); min-width: 0; }
     .repo .branch { color: var(--muted); font-size: 12px; word-break: break-all; }
-    .events { margin-top: 10px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; color: #c9d6f2; }
-    .event { padding: 4px 0; border-bottom: 1px dashed rgba(36,48,77,.55); }
-    .empty { padding: 18px 16px; color: var(--muted); font-size: 13px; }
-    .toast { position: fixed; right: 20px; bottom: 20px; background: var(--panel-2); border: 1px solid var(--line); padding: 10px 14px; border-radius: 10px; max-width: 420px; box-shadow: 0 12px 30px rgba(0,0,0,.35); display: none; }
+    .events { margin-top: 8px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; color: var(--text); max-height: 180px; overflow: auto; }
+    .event { padding: 4px 0; border-bottom: 1px dashed color-mix(in srgb, var(--line) 55%, transparent); white-space: pre-wrap; overflow-wrap: anywhere; }
+    .empty { padding: 18px 14px; color: var(--muted); font-size: 13px; }
+    .empty code { background: var(--panel-2); padding: 1px 5px; border-radius: 4px; }
+    .toast { position: fixed; right: 20px; bottom: 20px; background: var(--panel-2); border: 1px solid var(--line); padding: 10px 14px; border-radius: 10px; max-width: 440px; box-shadow: var(--shadow); display: none; z-index: 20; white-space: pre-wrap; }
     .toast.show { display: block; }
-    .toast.error { border-color: #6b2a35; color: #ffc9d1; }
-    .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
-    .toolbar { display: flex; gap: 8px; }
-    .pill { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 3px 9px; }
+    .toast.error { border-color: var(--bad-line); color: var(--bad-fg); }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 9px; align-items: center; }
+    .actions button { height: 32px; padding: 0 10px; font-size: 12px; }
+    .pill { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 3px 9px; white-space: nowrap; }
+    .pill.ok { color: var(--ok-fg); border-color: var(--ok-line); background: var(--ok-bg); }
+    .pill.bad { color: var(--bad-fg); border-color: var(--bad-line); background: var(--bad-bg); }
+    .hint { color: var(--muted); font-size: 12px; }
+    .answer { margin-top: 10px; }
+    .answer .actions { margin-top: 6px; }
+    .answer textarea:focus { border-color: var(--accent); }
+    .link { color: var(--accent); text-decoration: none; }
+    .link:hover { text-decoration: underline; }
+    @media (max-width: 980px) {
+      main { grid-template-columns: 1fr; }
+      .list { max-height: 46vh; }
+    }
+    @media (max-width: 620px) {
+      .bar { padding: 10px 12px; gap: 8px; }
+      .brand { font-size: 16px; }
+      #apiToken { flex: 1 1 140px; }
+      main { padding: 12px 12px 20px; }
+      .card h2 .filter { width: 100%; margin-left: 0; }
+      .card h2 { flex-wrap: wrap; }
+      .kv { grid-template-columns: 88px minmax(0, 1fr); }
+      .detail { padding: 12px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      * { transition: none !important; scroll-behavior: auto !important; }
+    }
   </style>
 </head>
 <body>
 <header>
   <div class="bar">
     <div class="brand">Auto<span>fix</span></div>
-    <span class="pill"><span class="dot"></span><span id="health">connecting…</span></span>
+    <span class="pill" id="healthPill"><span class="dot"></span><span id="health">connecting…</span></span>
     <span class="pill" id="mode">local</span>
     <div class="spacer"></div>
-    <input id="apiToken" placeholder="API token (optional)" />
-    <button class="primary" id="demoBtn">Run demo</button>
-    <button id="refreshBtn">Refresh</button>
+    <input id="apiToken" type="password" autocomplete="off" spellcheck="false" placeholder="API token (optional)" aria-label="API token" />
+    <button class="primary" id="demoBtn" aria-label="Run demo task">Run demo</button>
+    <button id="refreshBtn" aria-label="Refresh">Refresh</button>
+    <button id="themeBtn" class="ghost" aria-label="Toggle theme" title="Toggle theme">◐</button>
   </div>
 </header>
 
 <main>
   <section class="card">
-    <h2>Tasks <span class="count" id="taskCount">0</span></h2>
-    <div class="list" id="tasks"></div>
+    <h2>Tasks <span class="count" id="taskCount">0</span>
+      <input id="taskFilter" class="filter" placeholder="Filter tasks…" aria-label="Filter tasks" />
+    </h2>
+    <div class="list" id="tasks" role="list"></div>
     <div class="detail" id="detail" style="display:none"></div>
   </section>
 
-  <section style="display:grid; gap:18px;">
+  <section class="right">
     <div class="card">
       <h2>Offers <span class="count" id="offerCount">0</span></h2>
-      <div class="list" id="offers" style="max-height:30vh"></div>
+      <div class="list short" id="offers"></div>
     </div>
     <div class="card">
       <h2>Runners <span class="count" id="runnerCount">0</span></h2>
-      <div class="list" id="runners" style="max-height:22vh"></div>
+      <div class="list tiny" id="runners"></div>
     </div>
     <div class="card">
       <h2>Publish orders <span class="count" id="orderCount">0</span></h2>
-      <div class="list" id="orders" style="max-height:22vh"></div>
+      <div class="list tiny" id="orders"></div>
     </div>
     <div class="card">
       <h2>Notifications <span class="count" id="notifCount">0</span></h2>
-      <div class="list" id="notifications" style="max-height:22vh"></div>
+      <div class="list tiny" id="notifications"></div>
     </div>
   </section>
 </main>
 
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
-const state = { tasks: [], offers: [], runners: [], orders: [], notifications: [], selectedTask: null };
+const state = {
+  tasks: [], offers: [], runners: [], orders: [], notifications: [],
+  selectedTask: null, detailKey: null, answerDraft: ''
+};
 const $ = (id) => document.getElementById(id);
 
-function token() {
-  return localStorage.getItem('autofix.token') || '';
+function token() { return localStorage.getItem('autofix.token') || ''; }
+function theme() { return localStorage.getItem('autofix.theme') || 'dark'; }
+
+function applyTheme(value) {
+  document.documentElement.dataset.theme = value;
+  localStorage.setItem('autofix.theme', value);
 }
+
 $('apiToken').value = token();
 $('apiToken').addEventListener('change', () => {
   localStorage.setItem('autofix.token', $('apiToken').value.trim());
   connectEvents();
   refresh();
+});
+applyTheme(theme());
+$('themeBtn').addEventListener('click', () => {
+  applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
 });
 
 function headers() {
@@ -135,7 +253,14 @@ function headers() {
 async function api(path, options = {}) {
   const response = await fetch(path, { ...options, headers: { ...headers(), ...(options.headers || {}) } });
   const text = await response.text();
-  if (!response.ok) throw new Error(text || response.statusText);
+  if (!response.ok) {
+    let message = text || response.statusText;
+    try {
+      const parsed = JSON.parse(text);
+      message = parsed.error || parsed.title || message;
+    } catch (_) { /* keep raw text */ }
+    throw new Error(message);
+  }
   return text ? JSON.parse(text) : null;
 }
 
@@ -148,20 +273,34 @@ function toast(message, isError = false) {
 }
 
 function badge(text) {
-  return `<span class="badge s-${text}">${text}</span>`;
+  return `<span class="badge s-${escapeHtml(text)}" title="${escapeHtml(text)}">${escapeHtml(text)}</span>`;
+}
+function short(id) { return id ? String(id).slice(0, 8) : ''; }
+function trim(text, length) { return text && text.length > length ? text.slice(0, length) + '…' : (text || ''); }
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 }
 
-function short(id) { return id ? id.slice(0, 8) : ''; }
+function filteredTasks() {
+  const q = ($('taskFilter').value || '').trim().toLowerCase();
+  if (!q) return state.tasks;
+  return state.tasks.filter(task =>
+    [task.title, task.projectKey, task.moduleName, task.status].some(v => String(v || '').toLowerCase().includes(q))
+  );
+}
 
 function renderTasks() {
   const root = $('tasks');
-  $('taskCount').textContent = state.tasks.length;
-  if (!state.tasks.length) {
-    root.innerHTML = '<div class="empty">No tasks yet. Click “Run demo”.</div>';
+  const items = filteredTasks();
+  $('taskCount').textContent = items.length === state.tasks.length ? state.tasks.length : `${items.length}/${state.tasks.length}`;
+  if (!items.length) {
+    root.innerHTML = state.tasks.length
+      ? '<div class="empty">No tasks match this filter.</div>'
+      : '<div class="empty">No tasks yet. Click “Run demo”.</div>';
     return;
   }
-  root.innerHTML = state.tasks.map(task => `
-    <div class="row ${state.selectedTask === task.id ? 'active' : ''}" data-task="${task.id}">
+  root.innerHTML = items.map(task => `
+    <div class="row clickable ${state.selectedTask === task.id ? 'active' : ''}" data-task="${task.id}" role="listitem" tabindex="0">
       <div class="title">${badge(task.status)} <span>${escapeHtml(task.title)}</span></div>
       <div class="meta">
         <span>${escapeHtml(task.projectKey)}</span>
@@ -171,14 +310,20 @@ function renderTasks() {
       </div>
     </div>
   `).join('');
-  root.querySelectorAll('[data-task]').forEach(el => el.addEventListener('click', () => showTask(el.dataset.task)));
+  root.querySelectorAll('[data-task]').forEach(el => {
+    const open = () => showTask(el.dataset.task);
+    el.addEventListener('click', open);
+    el.addEventListener('keydown', event => {
+      if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); open(); }
+    });
+  });
 }
 
 function renderOffers() {
   const root = $('offers');
   $('offerCount').textContent = state.offers.length;
   if (!state.offers.length) {
-    root.innerHTML = '<div class="empty">No open offers.</div>';
+    root.innerHTML = '<div class="empty">No open offers. New tasks will appear here.</div>';
     return;
   }
   root.innerHTML = state.offers.map(offer => `
@@ -209,7 +354,8 @@ function renderRunners() {
     <div class="row">
       <div class="title">${badge(runner.status)} <span>${escapeHtml(runner.name)}</span></div>
       <div class="meta">
-        <span>${runner.kind}</span>
+        <span>${escapeHtml(runner.kind)}</span>
+        <span>${escapeHtml(runner.platform || '-')}</span>
         <span>${escapeHtml(runner.ownerName || '-')}</span>
         <span>publish=${runner.allowPublish}</span>
         <span>slots=${runner.maxSlots}</span>
@@ -234,8 +380,14 @@ function renderOrders() {
         <span>${short(order.orderId)}</span>
         ${order.requiresApproval ? `<span class="badge">approval: ${escapeHtml(order.approvedBy || 'pending')}</span>` : ''}
       </div>
+      <div class="actions">
+        ${order.requiresApproval && !order.approvedBy ? `<button class="good" data-approve="${order.orderId}">Approve</button>` : ''}
+        <button class="ghost" data-copy-order="${order.orderId}">Copy JSON</button>
+      </div>
     </div>
   `).join('');
+  root.querySelectorAll('[data-approve]').forEach(el => el.addEventListener('click', () => approveOrder(el.dataset.approve)));
+  root.querySelectorAll('[data-copy-order]').forEach(el => el.addEventListener('click', () => copyOrder(el.dataset.copyOrder)));
 }
 
 function renderNotifications() {
@@ -256,26 +408,50 @@ function renderNotifications() {
   `).join('');
 }
 
-async function showTask(id) {
+function taskDetailKey(task) {
+  const repos = task.repos.map(r => `${r.id}:${r.status}:${r.commitSha || ''}:${r.pullRequestUrl || ''}`).join('|');
+  const runs = task.runs.map(r => `${r.id}:${r.status}:${r.sessionId || ''}:${r.events.length}:${r.verifications.length}`).join('|');
+  return `${task.id}:${task.status}:${task.updatedAt}:${repos}:${runs}`;
+}
+
+async function showTask(id, force = false) {
+  if (state.selectedTask !== id) {
+    state.answerDraft = '';
+    state.detailKey = null;
+  }
   state.selectedTask = id;
   renderTasks();
-  const task = await api(`/api/tasks/${id}`);
+  let task;
+  try {
+    task = await api(`/api/tasks/${id}`);
+  } catch (error) {
+    toast(error.message, true);
+    return;
+  }
+  if (!task) return;
+
+  const key = taskDetailKey(task);
+  if (!force && state.detailKey === key) return;
+  state.detailKey = key;
+
   const detail = $('detail');
   detail.style.display = 'block';
   detail.innerHTML = `
     <h3>${escapeHtml(task.title)}</h3>
     <div class="kv">
-      <div class="k">Status</div><div>${badge(task.status)}</div>
-      <div class="k">Project</div><div>${escapeHtml(task.projectKey)}</div>
-      <div class="k">Spec</div><div>${escapeHtml(task.spec || '-')}</div>
-      <div class="k">Acceptance</div><div>${escapeHtml(task.acceptance || '-')}</div>
+      <div class="k">Status</div><div class="v">${badge(task.status)}</div>
+      <div class="k">Project</div><div class="v">${escapeHtml(task.projectKey)} ${task.moduleName ? '· ' + escapeHtml(task.moduleName) : ''}</div>
+      <div class="k">Spec</div><div class="v">${escapeHtml(task.spec || '-')}</div>
+      <div class="k">Acceptance</div><div class="v">${escapeHtml(task.acceptance || '-')}</div>
+      <div class="k">Task ID</div><div class="v"><span class="hint">${escapeHtml(task.id)}</span> <button class="ghost" data-copy-task="${escapeHtml(task.id)}" style="height:24px;padding:0 8px;font-size:11px">Copy</button></div>
     </div>
     ${task.status === 'NeedsInput' ? `
-      <div class="repo">
+      <div class="repo answer">
         <div class="title">${badge('NeedsInput')} <strong>Agent is waiting for input</strong></div>
+        <div class="hint">Answer the question; a new offer will be created and the existing worktree/session will be reused.</div>
+        <textarea id="answerText" rows="3" placeholder="Type your answer… (Ctrl+Enter to send)"></textarea>
         <div class="actions">
-          <input id="answerText" placeholder="Type your answer..." style="flex:1;min-width:240px" />
-          <button class="primary" onclick="answerTask('${task.id}')">Send answer</button>
+          <button class="primary" id="answerBtn" data-answer-task="${escapeHtml(task.id)}">Send answer</button>
         </div>
       </div>
     ` : ''}
@@ -285,23 +461,46 @@ async function showTask(id) {
         <div class="branch">${escapeHtml(repo.branch)}</div>
         <div class="meta">
           <span>commit ${repo.commitSha ? short(repo.commitSha) : '-'}</span>
-          ${repo.pullRequestUrl ? `<a href="${repo.pullRequestUrl}" target="_blank" style="color:var(--accent)">MR</a>` : ''}
+          ${repo.worktreePath ? `<span title="${escapeHtml(repo.worktreePath)}">worktree</span>` : ''}
+          ${repo.pullRequestUrl ? `<a class="link" href="${escapeHtml(repo.pullRequestUrl)}" target="_blank" rel="noreferrer">Open MR</a>` : ''}
         </div>
       </div>
     `).join('')}
     ${task.runs.map(run => `
       <div class="repo">
         <div class="title">${badge(run.status)} run ${short(run.id)}</div>
-        <div class="meta"><span>${escapeHtml(run.summary || '-')}</span></div>
+        <div class="meta">
+          <span>${escapeHtml(run.summary || '-')}</span>
+          <span>session ${run.sessionId ? short(run.sessionId) : '-'}</span>
+          <span>tokens ${run.inputTokens || 0}/${run.outputTokens || 0}</span>
+        </div>
         <div class="events">
-          ${run.events.slice(-8).map(e => `<div class="event">#${e.seq} ${escapeHtml(e.type)} — ${escapeHtml(trim(e.text, 180))}</div>`).join('')}
+          ${run.events.slice(-8).map(e => `<div class="event">#${e.seq} ${escapeHtml(e.type)} — ${escapeHtml(trim(e.text, 220))}</div>`).join('')}
         </div>
         <div class="meta">
-          ${run.verifications.map(v => `<span class="badge s-${v.status}">${v.kind}: ${v.status}</span>`).join('')}
+          ${run.verifications.map(v => `<span class="badge s-${escapeHtml(v.status)}">${escapeHtml(v.kind)}: ${escapeHtml(v.status)}</span>`).join('')}
         </div>
       </div>
     `).join('')}
   `;
+
+  const answer = $('answerText');
+  if (answer) {
+    answer.value = state.answerDraft || '';
+    answer.addEventListener('input', () => { state.answerDraft = answer.value; });
+    answer.addEventListener('keydown', event => {
+      if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+        event.preventDefault();
+        answerTask(task.id);
+      }
+    });
+    answer.focus();
+  }
+
+  const answerBtn = $('answerBtn');
+  if (answerBtn) answerBtn.addEventListener('click', () => answerTask(task.id));
+  const copyTask = detail.querySelector('[data-copy-task]');
+  if (copyTask) copyTask.addEventListener('click', () => copyText(task.id, 'Task ID copied'));
 }
 
 async function answerTask(id) {
@@ -309,8 +508,10 @@ async function answerTask(id) {
   if (!input || !input.value.trim()) { toast('Answer is required', true); return; }
   try {
     await api(`/api/tasks/${id}/answer`, { method: 'POST', body: JSON.stringify({ answer: input.value.trim() }) });
+    state.answerDraft = '';
     toast('Answer sent; a new offer was created');
     await refresh();
+    await showTask(id, true);
   } catch (error) { toast(error.message, true); }
 }
 
@@ -330,10 +531,33 @@ async function declineOffer(id) {
   } catch (error) { toast(error.message, true); }
 }
 
+async function approveOrder(id) {
+  try {
+    await api(`/api/publish-orders/${id}/approve`, { method: 'POST', body: '{}' });
+    toast('Publish order approved');
+    await refresh();
+  } catch (error) { toast(error.message, true); }
+}
+
+function copyOrder(id) {
+  const order = state.orders.find(o => String(o.orderId) === String(id));
+  if (!order) return;
+  copyText(JSON.stringify(order, null, 2), 'Publish order JSON copied');
+}
+
+async function copyText(text, message) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(message);
+  } catch (_) {
+    toast('Clipboard is not available', true);
+  }
+}
+
 async function refresh() {
   try {
     const [health, tasks, offers, runners, orders, notifications] = await Promise.all([
-      fetch('/healthz').then(r => r.ok),
+      fetch('/healthz').then(r => r.ok).catch(() => false),
       api('/api/tasks'),
       api('/api/offers?status=Offered'),
       api('/api/runners'),
@@ -341,6 +565,7 @@ async function refresh() {
       api('/api/notifications')
     ]);
     $('health').textContent = health ? 'online' : 'offline';
+    $('healthPill').className = 'pill ' + (health ? 'ok' : 'bad');
     state.tasks = tasks || [];
     state.offers = offers || [];
     state.runners = runners || [];
@@ -354,25 +579,22 @@ async function refresh() {
     if (state.selectedTask) await showTask(state.selectedTask);
   } catch (error) {
     $('health').textContent = 'error';
+    $('healthPill').className = 'pill bad';
   }
 }
 
 $('refreshBtn').addEventListener('click', refresh);
+$('taskFilter').addEventListener('input', renderTasks);
 $('demoBtn').addEventListener('click', async () => {
   $('demoBtn').disabled = true;
   try {
     const result = await api('/api/demo/run', { method: 'POST', body: '{}' });
     toast(`Demo task ${short(result.taskId)} started`);
     await refresh();
-    await showTask(result.taskId);
+    await showTask(result.taskId, true);
   } catch (error) { toast(error.message, true); }
   finally { $('demoBtn').disabled = false; }
 });
-
-function trim(text, length) { return text && text.length > length ? text.slice(0, length) + '…' : (text || ''); }
-function escapeHtml(value) {
-  return String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
-}
 
 let eventSource = null;
 let refreshTimer = null;
@@ -388,13 +610,14 @@ function connectEvents() {
   eventSource = new EventSource(`/api/events${qs}`);
   eventSource.addEventListener('entity.changed', scheduleRefresh);
   eventSource.onerror = () => {
-    // Fall back to the regular poll; EventSource reconnects automatically.
+    // EventSource reconnects automatically; the 8s poll is the fallback.
   };
 }
 
 refresh();
 connectEvents();
 setInterval(refresh, 8000);
+window.addEventListener('beforeunload', () => { if (eventSource) eventSource.close(); });
 </script>
 </body>
 </html>

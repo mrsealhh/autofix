@@ -151,12 +151,11 @@ public sealed class TaskService
     public async Task<TaskView?> GetAsync(Guid taskId, CancellationToken cancellationToken = default)
     {
         var task = await _db.Tasks
+            .AsNoTracking()
             .Include(t => t.Project)
             .Include(t => t.Requirement)
             .Include(t => t.TaskRepos).ThenInclude(r => r.Repo)
             .Include(t => t.Offers)
-            .Include(t => t.Runs).ThenInclude(r => r.Events)
-            .Include(t => t.Runs).ThenInclude(r => r.Verifications)
             .FirstOrDefaultAsync(t => t.Id == taskId, cancellationToken);
 
         if (task is null)
@@ -165,18 +164,54 @@ public sealed class TaskService
         }
 
         var module = task.ModuleId.HasValue
-            ? await _db.Modules.FirstOrDefaultAsync(m => m.Id == task.ModuleId.Value, cancellationToken)
+            ? await _db.Modules.AsNoTracking().FirstOrDefaultAsync(m => m.Id == task.ModuleId.Value, cancellationToken)
             : null;
+
+        // Keep the detail payload bounded: 20 latest runs and at most 500
+        // latest events across those runs. Large histories stay in the DB.
+        var runs = await _db.Runs
+            .AsNoTracking()
+            .Where(r => r.TaskId == taskId)
+            .OrderByDescending(r => r.StartedAt ?? r.EndedAt)
+            .Take(20)
+            .ToListAsync(cancellationToken);
+
+        var runIds = runs.Select(r => r.Id).ToArray();
+        var events = runIds.Length == 0
+            ? new List<AgentEvent>()
+            : await _db.AgentEvents
+                .AsNoTracking()
+                .Where(e => runIds.Contains(e.RunId))
+                .OrderByDescending(e => e.Seq)
+                .Take(500)
+                .ToListAsync(cancellationToken);
+        var verifications = runIds.Length == 0
+            ? new List<Verification>()
+            : await _db.Verifications
+                .AsNoTracking()
+                .Where(v => runIds.Contains(v.RunId))
+                .ToListAsync(cancellationToken);
+
+        foreach (var run in runs)
+        {
+            run.Events = events.Where(e => e.RunId == run.Id).OrderBy(e => e.Seq).ToList();
+            run.Verifications = verifications.Where(v => v.RunId == run.Id).ToList();
+        }
+
+        task.Runs = runs;
 
         var taskRepoIds = task.TaskRepos.Select(r => r.Id).ToArray();
         var changeSets = await _db.ChangeSets
+            .AsNoTracking()
             .Where(c => taskRepoIds.Contains(c.TaskRepoId))
             .ToListAsync(cancellationToken);
         var pullRequests = await _db.PullRequests
+            .AsNoTracking()
             .Where(p => taskRepoIds.Contains(p.TaskRepoId))
             .ToListAsync(cancellationToken);
         var runnerIds = task.Offers.Select(o => o.RunnerId).Distinct().ToArray();
         var offerRunners = await _db.Runners
+            .AsNoTracking()
             .Where(r => runnerIds.Contains(r.Id))
             .ToListAsync(cancellationToken);
 
@@ -206,6 +241,7 @@ public sealed class TaskService
         }
 
         var tasks = await query
+            .AsSplitQuery()
             .OrderByDescending(t => t.Priority)
             .ThenByDescending(t => t.CreatedAt)
             .Take(limit)

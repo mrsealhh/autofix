@@ -47,7 +47,8 @@ namespace Autofix.Infrastructure.Migrations.Postgres
 
                     b.HasKey("Id");
 
-                    b.HasIndex("RunId");
+                    b.HasIndex("RunId", "Seq")
+                        .IsUnique();
 
                     b.ToTable("AgentEvents");
                 });
@@ -439,6 +440,8 @@ namespace Autofix.Infrastructure.Migrations.Postgres
 
                     b.HasIndex("TaskRepoId");
 
+                    b.HasIndex("Provider", "Number");
+
                     b.ToTable("PullRequests");
                 });
 
@@ -660,9 +663,11 @@ namespace Autofix.Infrastructure.Migrations.Postgres
 
                     b.HasKey("Id");
 
-                    b.HasIndex("TaskId");
-
                     b.HasIndex("TaskRepoId");
+
+                    b.HasIndex("Status", "StartedAt");
+
+                    b.HasIndex("TaskId", "StartedAt");
 
                     b.ToTable("Runs");
                 });

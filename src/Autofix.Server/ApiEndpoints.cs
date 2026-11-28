@@ -315,6 +315,53 @@ public static class ApiEndpoints
             return job is null ? Results.NoContent() : Results.Ok(job);
         });
 
+        app.MapPost("/api/runs/{id:guid}/events/batch", async (
+            Guid id,
+            List<ReportEventRequest> events,
+            AutofixDbContext db,
+            IClock clock,
+            CancellationToken ct) =>
+        {
+            if (!await db.Runs.AnyAsync(r => r.Id == id, ct))
+            {
+                return Results.NotFound();
+            }
+
+            var existing = await db.AgentEvents
+                .Where(e => e.RunId == id)
+                .Select(e => e.Seq)
+                .ToListAsync(ct);
+            var used = existing.ToHashSet();
+            var next = existing.Count == 0 ? 0 : existing.Max();
+
+            var added = 0;
+            foreach (var request in events.OrderBy(e => e.Seq))
+            {
+                var seq = request.Seq > 0 ? request.Seq : ++next;
+                if (!used.Add(seq))
+                {
+                    continue;
+                }
+
+                db.AgentEvents.Add(new AgentEvent
+                {
+                    RunId = id,
+                    Seq = seq,
+                    Type = request.Type,
+                    PayloadJson = request.PayloadJson,
+                    CreatedAt = clock.UtcNow
+                });
+                added++;
+            }
+
+            if (added > 0)
+            {
+                await db.SaveChangesAsync(ct);
+            }
+
+            return Results.Ok(new { added });
+        });
+
         app.MapPost("/api/runs/{id:guid}/complete", async (
             Guid id,
             RunnerJobResultRequest request,
