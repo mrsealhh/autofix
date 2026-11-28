@@ -21,6 +21,7 @@
 | 无响应压缩 | 大 JSON 详情传输慢 | 启用 ResponseCompression（JSON/CSS/JS/HTML，SSE 不压缩） |
 | Runner 卡死/离线任务悬挂 | Run 永久 `Running` | 新增 60s 恢复扫描：90s 无心跳 Runner → Offline；超过 `MaxRunMinutes`（默认 120）→ Run Unknown + Task Failed + 通知 |
 | 看板全量轮询 | 无变化也反复刷新 | SSE `/api/events` 实时触发，8s 轮询兜底 |
+| 无 Diff 审阅 | 只能看 commit/stat，无法核对改动 | ChangeSet 存 patch（上限 512KB）；`/api/tasks/{id}/diff/{repoId}` + 前端 Diff 弹窗（增/删/块高亮） |
 | 失败任务直接终止 | 偶发验证/环境问题需要人工重新发起 | `TaskRetryService` 按 `agents.maxAttempts`（默认 2）自动重新排队并生成新 Offer |
 | 缺少运行时指标 | 无法观察队列/运行/Runner 状态 | `/metrics` 输出任务状态、Offer、Run、Runner、发布单、批量队列、SSE 订阅数 |
 
@@ -104,7 +105,7 @@
 
 ### 3.3 仍待完善
 
-1. **Diff 审阅**：当前任务详情展示事件/验证，没有并排 diff；建议接 CodeMirror MergeView（gitpanel 已有经验）。
+1. **并排 Diff**：当前是统一 patch 弹窗；可接 CodeMirror MergeView 做左右并排/按块评论。
 2. **详情历史分页**：事件只显示最近 8 条，建议“加载更多/独立日志页”。
 3. **任务看板**：按状态分列、拖拽、批量操作。
 4. **移动端**：当前响应式可用，但卡片较多；建议折叠为 Tab。

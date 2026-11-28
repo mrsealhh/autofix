@@ -140,6 +140,10 @@ namespace Autofix.Infrastructure.Migrations.Postgres
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<string>("DiffText")
+                        .IsRequired()
+                        .HasColumnType("text");
+
                     b.Property<string>("FilesJson")
                         .IsRequired()
                         .HasColumnType("text");

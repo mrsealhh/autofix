@@ -201,9 +201,21 @@ public sealed class TaskService
         task.Runs = runs;
 
         var taskRepoIds = task.TaskRepos.Select(r => r.Id).ToArray();
+        // Do not pull the full patch into the task detail payload. Only fetch
+        // whether a patch exists; the diff endpoint loads the patch on demand.
         var changeSets = await _db.ChangeSets
             .AsNoTracking()
             .Where(c => taskRepoIds.Contains(c.TaskRepoId))
+            .Select(c => new ChangeSet
+            {
+                Id = c.Id,
+                RunId = c.RunId,
+                TaskRepoId = c.TaskRepoId,
+                CommitSha = c.CommitSha,
+                FilesJson = c.FilesJson,
+                DiffStat = c.DiffStat,
+                DiffText = c.DiffText.Length > 0 ? "1" : string.Empty
+            })
             .ToListAsync(cancellationToken);
         var pullRequests = await _db.PullRequests
             .AsNoTracking()
@@ -307,7 +319,8 @@ public sealed class TaskService
                     WorktreePath = tr.WorktreePath,
                     Status = tr.Status,
                     CommitSha = changeSet?.CommitSha,
-                    PullRequestUrl = pr?.Url
+                    PullRequestUrl = pr?.Url,
+                    HasDiff = !string.IsNullOrWhiteSpace(changeSet?.DiffText)
                 };
             }).ToList(),
             Offers = task.Offers.Select(o => new OfferView

@@ -200,6 +200,7 @@ public sealed class ChangeSet
     public string CommitSha { get; set; } = string.Empty;
     public string FilesJson { get; set; } = "[]";
     public string DiffStat { get; set; } = string.Empty;
+    public string DiffText { get; set; } = string.Empty;
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 

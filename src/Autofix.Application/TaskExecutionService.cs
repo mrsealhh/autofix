@@ -305,6 +305,7 @@ public sealed class TaskExecutionService
             "autofix@local",
             cancellationToken);
 
+        var diffText = await _git.GetDiffTextAsync(worktree.Path, commit.Sha, cancellationToken);
         _db.ChangeSets.Add(new ChangeSet
         {
             RunId = run.Id,
@@ -312,6 +313,7 @@ public sealed class TaskExecutionService
             CommitSha = commit.Sha,
             FilesJson = JsonUtil.Serialize(commit.Files),
             DiffStat = commit.DiffStat,
+            DiffText = TruncateDiff(diffText),
             CreatedAt = _clock.UtcNow
         });
 
@@ -483,6 +485,18 @@ public sealed class TaskExecutionService
         }
 
         return new ProcessRequest("/bin/bash", new[] { "-lc", command }, workingDirectory, Timeout: timeout);
+    }
+
+    private const int MaxDiffChars = 512 * 1024;
+
+    private static string TruncateDiff(string value)
+    {
+        if (string.IsNullOrEmpty(value) || value.Length <= MaxDiffChars)
+        {
+            return value ?? string.Empty;
+        }
+
+        return value[..MaxDiffChars] + "\n… diff truncated …";
     }
 
     private static string BuildReviewDescription(WorkTask task, Run run, CommitInfo commit)

@@ -41,6 +41,7 @@
 | 跨平台 | 完成（编译） | `win-x64` / `linux-x64`；Windows Service/systemd 预留 |
 | 失败重试 | 完成 | 按 `agents.maxAttempts` 自动重新排队并生成新 Offer；超过阈值转人工 |
 | 可观测性 | 完成 | `/metrics` 输出任务/Offer/Run/Runner/发布/批量/SSE 指标；`/healthz` 带 DB 检查 |
+| Diff 审阅 | 完成 | ChangeSet 存 patch（512KB 上限）+ `/api/tasks/{id}/diff/{repoId}` + 前端高亮弹窗 |
 | 测试 | 完成 | 35 个单元/集成测试全部通过；统一脚本 `scripts/verify-all.ps1` 全绿 |
 
 ## 2. 统一验证

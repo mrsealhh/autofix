@@ -194,6 +194,23 @@ public sealed class GitService : IGitService
         return result.ExitCode == 0 ? result.StdOut.Trim() : string.Empty;
     }
 
+    public async Task<string> GetDiffTextAsync(
+        string worktreePath,
+        string commitSha,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await RunGitAsync(
+            worktreePath,
+            cancellationToken,
+            "show",
+            "--format=",
+            "--patch",
+            "--no-color",
+            "--no-ext-diff",
+            commitSha);
+        return result.ExitCode == 0 ? result.StdOut : string.Empty;
+    }
+
     private Task<ProcessResult> RunGitAsync(
         string workingDirectory,
         CancellationToken cancellationToken,

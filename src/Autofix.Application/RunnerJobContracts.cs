@@ -57,6 +57,7 @@ public sealed class RunnerRepoResult
     public string? WorktreePath { get; set; }
     public string? CommitSha { get; set; }
     public string? DiffStat { get; set; }
+    public string? DiffText { get; set; }
     public long InputTokens { get; set; }
     public long OutputTokens { get; set; }
     public string? SessionId { get; set; }

@@ -263,6 +263,8 @@ public sealed class RunnerJobExecutor
             result.CommitSha = commit.Sha;
             result.Files = commit.Files.ToList();
             result.DiffStat = commit.DiffStat;
+            var diffText = await _git.GetDiffTextAsync(worktreePath, commit.Sha, cancellationToken);
+            result.DiffText = diffText.Length <= 512 * 1024 ? diffText : diffText[..(512 * 1024)] + "\n… diff truncated …";
 
             var hasRemote = await _git.HasRemoteAsync(repo.Path, repo.Remote, cancellationToken);
             if (hasRemote)

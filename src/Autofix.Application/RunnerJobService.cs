@@ -238,6 +238,7 @@ public sealed class RunnerJobService
                     CommitSha = repoResult.CommitSha!,
                     FilesJson = JsonUtil.Serialize(repoResult.Files),
                     DiffStat = repoResult.DiffStat ?? string.Empty,
+                    DiffText = repoResult.DiffText ?? string.Empty,
                     CreatedAt = _clock.UtcNow
                 });
             }

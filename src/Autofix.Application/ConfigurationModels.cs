@@ -289,6 +289,7 @@ public sealed class TaskRepoView
     public TaskRepoStatus Status { get; set; }
     public string? CommitSha { get; set; }
     public string? PullRequestUrl { get; set; }
+    public bool HasDiff { get; set; }
 }
 
 public sealed class OfferView

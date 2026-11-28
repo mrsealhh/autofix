@@ -129,6 +129,12 @@ if (-not $SkipE2E) {
                 throw 'metrics endpoint did not return expected gauges'
             }
 
+            $detail = Invoke-RestMethod "$server/api/tasks/$($task.id)"
+            $diffRepo = $detail.repos | Where-Object { $_.hasDiff } | Select-Object -First 1
+            if (-not $diffRepo) { throw 'task has no stored diff' }
+            $diff = Invoke-RestMethod "$server/api/tasks/$($task.id)/diff/$($diffRepo.id)"
+            if ([string]::IsNullOrWhiteSpace($diff.diffText)) { throw 'diff endpoint returned an empty patch' }
+
             $orders = @()
             for ($i = 0; $i -lt 20; $i++) {
                 $orders = @(Invoke-RestMethod "$server/api/publish-orders")

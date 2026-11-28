@@ -186,6 +186,35 @@ public static class ApiEndpoints
             return Results.Ok(await tasks.ListAsync(status, project, limit ?? 100, ct));
         });
 
+        app.MapGet("/api/tasks/{id:guid}/diff/{taskRepoId:guid}", async (
+            Guid id,
+            Guid taskRepoId,
+            AutofixDbContext db,
+            CancellationToken ct) =>
+        {
+            var taskRepo = await db.TaskRepos
+                .AsNoTracking()
+                .FirstOrDefaultAsync(tr => tr.Id == taskRepoId && tr.TaskId == id, ct);
+            if (taskRepo is null)
+            {
+                return Results.NotFound();
+            }
+
+            var change = await db.ChangeSets
+                .AsNoTracking()
+                .FirstOrDefaultAsync(c => c.TaskRepoId == taskRepoId, ct);
+            var diffText = change?.DiffText ?? string.Empty;
+            return Results.Ok(new
+            {
+                taskRepoId,
+                commitSha = change?.CommitSha,
+                files = JsonUtil.ToList(change?.FilesJson),
+                diffStat = change?.DiffStat ?? string.Empty,
+                diffText,
+                truncated = diffText.EndsWith("… diff truncated …", StringComparison.Ordinal)
+            });
+        });
+
         app.MapGet("/api/tasks/{id:guid}", async (Guid id, TaskService tasks, CancellationToken ct) =>
         {
             var task = await tasks.GetAsync(id, ct);

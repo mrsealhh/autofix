@@ -154,6 +154,19 @@
     .answer textarea:focus { border-color: var(--accent); }
     .link { color: var(--accent); text-decoration: none; }
     .link:hover { text-decoration: underline; }
+    .modal { position: fixed; inset: 0; z-index: 30; display: none; align-items: center; justify-content: center; background: rgba(3,8,20,.62); padding: 20px; }
+    .modal.open { display: flex; }
+    .modal-panel { width: min(1100px, 96vw); max-height: 88vh; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
+    .modal-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+    .modal-head h3 { margin: 0; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .modal-head .spacer { flex: 1; }
+    .diff { margin: 0; padding: 12px 14px; overflow: auto; flex: 1; font: 12px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: color-mix(in srgb, var(--bg) 55%, transparent); }
+    .diff-line { display: block; white-space: pre; min-height: 1.5em; }
+    .diff-line.add { background: color-mix(in srgb, var(--green) 16%, transparent); color: var(--text); }
+    .diff-line.del { background: color-mix(in srgb, var(--red) 16%, transparent); color: var(--text); }
+    .diff-line.hunk { color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+    .diff-line.meta { color: var(--muted); }
+    .diff-empty { padding: 24px 14px; color: var(--muted); }
     @media (max-width: 980px) {
       main { grid-template-columns: 1fr; }
       .list { max-height: 46vh; }
@@ -217,6 +230,17 @@
 </main>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<div class="modal" id="diffModal" role="dialog" aria-modal="true" aria-labelledby="diffTitle">
+  <div class="modal-panel">
+    <div class="modal-head">
+      <h3 id="diffTitle">Diff</h3>
+      <div class="spacer"></div>
+      <button class="ghost" id="diffClose" aria-label="Close diff">Close</button>
+    </div>
+    <pre class="diff" id="diffBody"></pre>
+  </div>
+</div>
 
 <script>
 const state = {
@@ -466,6 +490,9 @@ async function showTask(id, force = false) {
           ${repo.worktreePath ? `<span title="${escapeHtml(repo.worktreePath)}">worktree</span>` : ''}
           ${repo.pullRequestUrl ? `<a class="link" href="${escapeHtml(repo.pullRequestUrl)}" target="_blank" rel="noreferrer">Open MR</a>` : ''}
         </div>
+        <div class="actions">
+          ${repo.hasDiff ? `<button class="ghost" data-diff-task="${escapeHtml(task.id)}" data-diff-repo="${escapeHtml(repo.id)}">View diff</button>` : ''}
+        </div>
       </div>
     `).join('')}
     ${task.runs.map(run => `
@@ -503,7 +530,51 @@ async function showTask(id, force = false) {
   if (answerBtn) answerBtn.addEventListener('click', () => answerTask(task.id));
   const copyTask = detail.querySelector('[data-copy-task]');
   if (copyTask) copyTask.addEventListener('click', () => copyText(task.id, 'Task ID copied'));
+  detail.querySelectorAll('[data-diff-task]').forEach(el => {
+    el.addEventListener('click', () => showDiff(el.dataset.diffTask, el.dataset.diffRepo));
+  });
 }
+
+async function showDiff(taskId, taskRepoId) {
+  const modal = $('diffModal');
+  const body = $('diffBody');
+  const title = $('diffTitle');
+  title.textContent = 'Loading diff…';
+  body.innerHTML = '<div class="diff-empty">Loading…</div>';
+  modal.classList.add('open');
+  try {
+    const diff = await api(`/api/tasks/${taskId}/diff/${taskRepoId}`);
+    title.textContent = `${diff.commitSha ? short(diff.commitSha) : 'diff'} · ${diff.files.length} file(s)${diff.truncated ? ' · truncated' : ''}`;
+    if (!diff.diffText) {
+      body.innerHTML = `<div class="diff-empty">${escapeHtml(diff.diffStat || 'No diff stored for this change.')}</div>`;
+      return;
+    }
+
+    body.innerHTML = diff.diffText.split('\n').map(line => {
+      let cls = '';
+      if (line.startsWith('+++') || line.startsWith('---') || line.startsWith('diff --git') || line.startsWith('index ')) cls = 'meta';
+      else if (line.startsWith('@@')) cls = 'hunk';
+      else if (line.startsWith('+')) cls = 'add';
+      else if (line.startsWith('-')) cls = 'del';
+      return `<span class="diff-line ${cls}">${escapeHtml(line) || ' '}</span>`;
+    }).join('');
+  } catch (error) {
+    body.innerHTML = `<div class="diff-empty">${escapeHtml(error.message)}</div>`;
+    title.textContent = 'Diff';
+  }
+}
+
+function closeDiff() {
+  $('diffModal').classList.remove('open');
+}
+
+$('diffClose').addEventListener('click', closeDiff);
+$('diffModal').addEventListener('click', event => {
+  if (event.target === $('diffModal')) closeDiff();
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape') closeDiff();
+});
 
 async function answerTask(id) {
   const input = $('answerText');

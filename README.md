@@ -19,6 +19,7 @@
 - **平台验证**：构建/测试/lint/security 命令，日志落盘，失败回灌任务。
 - **失败重试**：按 `agents.maxAttempts` 自动重新排队并生成新 Offer，超过阈值转人工。
 - **可观测性**：`/metrics`（任务/Offer/Run/Runner/发布/SSE）与带 DB 检查的 `/healthz`。
+- **Diff 审阅**：ChangeSet 存 patch，看板可查看增/删/块高亮的统一 Diff（超 512KB 截断）。
 - **提交**：平台执行 commit（带 `Task-Id/Run-Id/Agent` trailer）；无远端时保留本地提交。
 - **SCM Provider**：GitLab MR / GitHub PR / Gitee PR，统一创建评审、评论、合并、检查状态。
 - **GitLab MR**：token 缺失时跳过并保留本地提交。
