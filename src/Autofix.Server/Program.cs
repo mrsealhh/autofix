@@ -16,6 +16,8 @@ builder.WebHost.UseUrls(ResolveListenUrl(config));
 builder.Services.AddAutofixInfrastructure(config);
 builder.Services.AddAutofixApplication();
 builder.Services.AddAutofixAgents(config);
+builder.Services.AddSingleton<EventStreamService>();
+builder.Services.AddSingleton<IEventPublisher, ServerEventPublisher>();
 builder.Services.AddScoped<DemoService>();
 
 var oidcEnabled = string.Equals(config.Server.Auth.Mode, "oidc", StringComparison.OrdinalIgnoreCase) &&

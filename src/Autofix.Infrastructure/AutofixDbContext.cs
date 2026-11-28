@@ -7,8 +7,11 @@ namespace Autofix.Infrastructure;
 
 public sealed class AutofixDbContext : DbContext, IAutofixDbContext
 {
-    public AutofixDbContext(DbContextOptions<AutofixDbContext> options) : base(options)
+    private readonly IEventPublisher? _events;
+
+    public AutofixDbContext(DbContextOptions<AutofixDbContext> options, IEventPublisher? events = null) : base(options)
     {
+        _events = events;
     }
 
     public DbSet<User> Users => Set<User>();
@@ -32,6 +35,50 @@ public sealed class AutofixDbContext : DbContext, IAutofixDbContext
     public DbSet<Release> Releases => Set<Release>();
     public DbSet<PublishOrder> PublishOrders => Set<PublishOrder>();
     public DbSet<ScheduledRelease> ScheduledReleases => Set<ScheduledRelease>();
+
+    public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+    {
+        var changed = ChangeTracker.Entries()
+            .Where(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
+            .Select(e => e.Entity.GetType().Name)
+            .Where(name => name is "WorkTask" or "Run" or "JobOffer" or "Notification"
+                or "Release" or "PublishOrder" or "ScheduledRelease")
+            .Distinct()
+            .ToList();
+
+        var result = await base.SaveChangesAsync(cancellationToken);
+        if (_events is not null)
+        {
+            foreach (var type in changed)
+            {
+                _events.Publish("entity.changed", new { entity = type, at = DateTimeOffset.UtcNow });
+            }
+        }
+
+        return result;
+    }
+
+    public override int SaveChanges()
+    {
+        var changed = ChangeTracker.Entries()
+            .Where(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
+            .Select(e => e.Entity.GetType().Name)
+            .Where(name => name is "WorkTask" or "Run" or "JobOffer" or "Notification"
+                or "Release" or "PublishOrder" or "ScheduledRelease")
+            .Distinct()
+            .ToList();
+
+        var result = base.SaveChanges();
+        if (_events is not null)
+        {
+            foreach (var type in changed)
+            {
+                _events.Publish("entity.changed", new { entity = type, at = DateTimeOffset.UtcNow });
+            }
+        }
+
+        return result;
+    }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

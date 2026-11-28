@@ -122,6 +122,7 @@ function token() {
 $('apiToken').value = token();
 $('apiToken').addEventListener('change', () => {
   localStorage.setItem('autofix.token', $('apiToken').value.trim());
+  connectEvents();
   refresh();
 });
 
@@ -373,8 +374,27 @@ function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 }
 
+let eventSource = null;
+let refreshTimer = null;
+
+function scheduleRefresh() {
+  clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(() => refresh(), 400);
+}
+
+function connectEvents() {
+  if (eventSource) eventSource.close();
+  const qs = token() ? `?token=${encodeURIComponent(token())}` : '';
+  eventSource = new EventSource(`/api/events${qs}`);
+  eventSource.addEventListener('entity.changed', scheduleRefresh);
+  eventSource.onerror = () => {
+    // Fall back to the regular poll; EventSource reconnects automatically.
+  };
+}
+
 refresh();
-setInterval(refresh, 4000);
+connectEvents();
+setInterval(refresh, 8000);
 </script>
 </body>
 </html>

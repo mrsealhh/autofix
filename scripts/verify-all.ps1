@@ -91,7 +91,7 @@ function Invoke-SseCheck {
     param([string]$Server)
     $outFile = Join-Path $env:TEMP 'autofix-verify-sse.txt'
     Remove-Item $outFile -ErrorAction SilentlyContinue
-    $curl = Start-Process curl.exe -ArgumentList '-N', '--max-time', '8', "$Server/api/events" -RedirectStandardOutput $outFile -PassThru -WindowStyle Hidden
+    $curl = Start-Process curl.exe -ArgumentList '-sS', '-N', '--max-time', '8', "$Server/api/events" -RedirectStandardOutput $outFile -PassThru -WindowStyle Hidden
     $script:Processes += $curl
     Start-Sleep -Seconds 1
     return $outFile

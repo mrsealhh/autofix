@@ -54,6 +54,12 @@ public sealed class ApiTokenMiddleware
         }
 
         var provided = context.Request.Headers["X-Autofix-Token"].FirstOrDefault();
+        if (string.IsNullOrWhiteSpace(provided) &&
+            context.Request.Path.StartsWithSegments("/api/events"))
+        {
+            provided = context.Request.Query["token"].FirstOrDefault();
+        }
+
         if (string.IsNullOrWhiteSpace(provided))
         {
             var authorization = context.Request.Headers.Authorization.FirstOrDefault();

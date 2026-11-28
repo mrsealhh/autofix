@@ -34,6 +34,7 @@
 | MCP Server | 完成 | 9 个 stdio 工具；已用 MCP C# 客户端验证发现 |
 | 通知 | 完成 | Outbox + 站内 + 可选 Webhook |
 | Web 看板 | 完成 | 任务/Offer/Runner/发布单/通知；一键 Demo、接单/拒绝/回答 |
+| 实时事件 | 完成 | `/api/events` SSE + DbContext 变更广播；看板实时刷新，轮询兜底 |
 | Worktree 清理 | 完成 | `autofix workspace cleanup --root ... --days N`，默认 dry-run；按 `.git` 元数据解析仓库并 `git worktree remove` |
 | 审计 | 完成 | Task 迁移、Offer、Commit、Merge、Publish 全记录 |
 | 跨平台 | 完成（编译） | `win-x64` / `linux-x64`；Windows Service/systemd 预留 |
@@ -103,7 +104,7 @@ dotnet run --project src/Autofix.Cli -- publish execute --order order.json
 1. **真实 SCM 联调**：GitLab/GitHub/Gitee Provider 已实现，但本机无实例，未验证真实 MR/PR/合并/Webhook。
 2. **SQLite Migrations**：PostgreSQL 已有正式 Migrations；SQLite 仍用 `EnsureCreated`（本地开发足够，生产统一用 PG）。
 3. **真实 PostgreSQL/Compose 联调**：本机无 Docker/psql；Provider 与 Compose 已写好但未实测。
-4. **SignalR 实时流**：看板目前轮询。
+4. **实时推送**：已实现 SSE 实时刷新（看板同时保留轮询兜底）；如需多实例广播可换 Redis backplane。
 5. **真实 Agent 会话续接**：已按 Adapter 传 `Resume`（Claude/Codex/OpenCode），但本机未跑真实 Agent 账号验证；Fake 链路已验证 SessionId 跨 Run 复用。
 6. **发布批量窗口**：环境锁、审批、回滚已实现；批量发布窗口仍待实现。
 7. **RBAC/SSO**：Token 角色门禁、项目成员表、OIDC/JWT 配置已接入；OIDC 需要真实 IdP 验证，项目级成员权限尚未在接口层强制。

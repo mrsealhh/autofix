@@ -25,6 +25,53 @@ public static class ApiEndpoints
             return Results.Ok(user);
         });
 
+        app.MapGet("/api/events", async (HttpContext context, EventStreamService stream, CancellationToken ct) =>
+        {
+            context.Response.Headers["Content-Type"] = "text/event-stream";
+            context.Response.Headers["Cache-Control"] = "no-cache";
+            context.Response.Headers["X-Accel-Buffering"] = "no";
+
+            var (id, reader) = stream.Subscribe();
+            try
+            {
+                await context.Response.WriteAsync(": connected\n\n", ct);
+                await context.Response.Body.FlushAsync(ct);
+
+                while (!ct.IsCancellationRequested)
+                {
+                    using var heartbeat = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    heartbeat.CancelAfter(TimeSpan.FromSeconds(15));
+                    try
+                    {
+                        if (!await reader.WaitToReadAsync(heartbeat.Token))
+                        {
+                            break;
+                        }
+
+                        while (reader.TryRead(out var evt))
+                        {
+                            await context.Response.WriteAsync($"id: {evt.Id}\nevent: {evt.Type}\ndata: {evt.Data}\n\n", ct);
+                        }
+
+                        await context.Response.Body.FlushAsync(ct);
+                    }
+                    catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                    {
+                        await context.Response.WriteAsync(": ping\n\n", ct);
+                        await context.Response.Body.FlushAsync(ct);
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // Client disconnected.
+            }
+            finally
+            {
+                stream.Unsubscribe(id);
+            }
+        });
+
         app.MapGet("/api/config", (AutofixConfig config) => Results.Ok(new
         {
             project = new { config.Project.Key, config.Project.Name },

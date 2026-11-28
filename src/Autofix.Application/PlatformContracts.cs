@@ -94,6 +94,18 @@ public interface ISecretStore
     string? Get(string reference);
 }
 
+public interface IEventPublisher
+{
+    void Publish(string type, object payload);
+}
+
+public sealed class NullEventPublisher : IEventPublisher
+{
+    public void Publish(string type, object payload)
+    {
+    }
+}
+
 public interface IBackgroundTaskQueue
 {
     ValueTask EnqueueAsync(

@@ -12,6 +12,7 @@ public static class InfrastructureServiceCollectionExtensions
     {
         services.AddSingleton(config);
         services.AddSingleton<IClock, SystemClock>();
+        services.AddSingleton<IEventPublisher, NullEventPublisher>();
 
         services.AddDbContext<AutofixDbContext>(options =>
         {

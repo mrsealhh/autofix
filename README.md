@@ -26,7 +26,8 @@
 - **NeedsInput 闭环**：Agent 提问 → 任务挂起 → 人工回答 → 重新生成 Offer，复用 worktree 并尝试 resume 原会话。
 - **MCP Server**：9 个 stdio 工具，外部 Agent/IDE 可查询任务、接单、回答、看发布单。
 - **通知**：Outbox + 站内通知 + 可选 Webhook（企微/钉钉/飞书/Slack 中转）。
-- **Web 看板**：任务/Offer/Runner/通知，支持一键 Demo、接单/拒绝、查看事件与验证。
+- **Web 看板**：任务/Offer/Runner/发布单/通知，支持一键 Demo、接单/拒绝/回答。
+- **实时事件**：`/api/events` SSE + DbContext 变更广播，看板实时刷新（轮询兜底）。
 - **审计/事件**：Task 状态迁移、Commit、Offer、Run 事件全记录。
 - **跨平台**：`win-x64` / `linux-x64`；Windows Service/systemd 预留；SQLite 本地、PostgreSQL 团队环境。
 - **测试**：18 个单元测试（状态机/路由/Agent 解析/配置/Seed）。
