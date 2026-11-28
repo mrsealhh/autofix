@@ -119,7 +119,7 @@
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\verify-all.ps1 -BasePort 5260
 ```
 
-结果：Release build、34 个测试、本地闭环、远程 Runner、RBAC、SSE、工作区清洁全部通过。
+结果：Release build、35 个测试、本地闭环、远程 Runner、RBAC、SSE、指标接口、工作区清洁全部通过。
 
 ---
 
