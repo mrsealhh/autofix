@@ -3,7 +3,7 @@
 - 日期：2026-11-28
 - 代码位置：`F:\gitlab\autofix\autofix`
 - 架构依据：Desktop `AICoding\autofix` 下 v1.0–v1.3 文档
-- 当前提交：`d2f43b7`
+- 当前提交：`c7716d7`
 - 性能/交互评审：[PERFORMANCE-UX-REVIEW.md](PERFORMANCE-UX-REVIEW.md)
 
 ## 1. 已完成能力
@@ -120,6 +120,7 @@ dotnet run --project src/Autofix.Cli -- publish execute --order order.json
 | 领域实体/状态机 | `src/Autofix.Domain/Entities.cs`、`Lifecycles.cs` |
 | 路由 | `src/Autofix.Application/RoutingService.cs` |
 | 任务/接单 | `TaskService.cs`、`OfferService.cs` |
+| 队列调度/重试 | `QueueScheduler.cs`、`TaskRetryService.cs` |
 | 执行 | `TaskExecutionService.cs` |
 | 合并策略/合并 | `ReleaseService.cs`（`MergePolicyService`）、`MergeService.cs` |
 | 发布单/签名 | `ReleaseService.cs`、`Infrastructure/PublishInfrastructure.cs` |
@@ -140,6 +141,7 @@ dotnet run --project src/Autofix.Cli -- publish execute --order order.json
 7. **RBAC/SSO**：Token 角色门禁、项目成员表、OIDC/JWT 配置已接入；OIDC 需要真实 IdP 验证，项目级成员权限尚未在接口层强制。
 8. **Worktree 配额**：CLI + Runner 定时清理已接入；磁盘配额/最大保留数策略待接。
 9. **移动端发布**：仅预留平台/审批字段，未接 APK/TestFlight。
+10. **多实例队列派发**：`QueueScheduler` 适合单实例控制平面；多实例建议为 `JobOffers(TaskId) WHERE Status=Offered` 加 PG 部分唯一索引或分布式锁，避免重复 Offer。
 
 ## 6. 已知注意事项
 
