@@ -22,7 +22,7 @@
 - **GitLab MR**：token 缺失时跳过并保留本地提交。
 - **自动合并策略**：风险评分 + 受保护路径/迁移/依赖硬阻断；命中后转人工。
 - **Assisted Publish**：Ed25519 签名发布单 + Skill 哈希校验 + 部署机执行 + 健康检查 + 结果回传。
-- **GitLab Webhook**：MR 合并事件回写任务状态（Token 校验 + 常量时间比较）。
+- **SCM Webhook**：GitLab / GitHub / Gitee 合并事件回写任务状态（Token/HMAC 校验）。
 - **NeedsInput 闭环**：Agent 提问 → 任务挂起 → 人工回答 → 重新生成 Offer，复用 worktree 并尝试 resume 原会话。
 - **MCP Server**：9 个 stdio 工具，外部 Agent/IDE 可查询任务、接单、回答、看发布单。
 - **通知**：Outbox + 站内通知 + 可选 Webhook（企微/钉钉/飞书/Slack 中转）。

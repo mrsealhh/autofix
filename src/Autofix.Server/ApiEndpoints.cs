@@ -510,6 +510,95 @@ public static class ApiEndpoints
             await db.SaveChangesAsync(ct);
             return Results.Ok(new { received = true, iid, state });
         });
+
+        app.MapPost("/api/hooks/github", async (
+            HttpContext http,
+            AutofixConfig config,
+            ISecretStore secrets,
+            ScmWebhookService webhooks,
+            ILoggerFactory loggerFactory,
+            CancellationToken ct) =>
+        {
+            using var reader = new StreamReader(http.Request.Body);
+            var body = await reader.ReadToEndAsync(ct);
+            var logger = loggerFactory.CreateLogger("GitHubWebhook");
+
+            if (config.Scm.Providers.TryGetValue("github", out var provider) &&
+                !string.IsNullOrWhiteSpace(provider.WebhookSecretRef))
+            {
+                var secret = secrets.Get(provider.WebhookSecretRef);
+                var signature = http.Request.Headers["X-Hub-Signature-256"].FirstOrDefault();
+                if (string.IsNullOrWhiteSpace(secret) || !VerifyGitHubSignature(body, signature, secret))
+                {
+                    logger.LogWarning("GitHub webhook rejected: invalid signature.");
+                    return Results.Unauthorized();
+                }
+            }
+
+            using var document = JsonDocument.Parse(body);
+            var root = document.RootElement;
+            if (!root.TryGetProperty("pull_request", out var pullRequest) ||
+                !pullRequest.TryGetProperty("number", out var numberNode))
+            {
+                return Results.Ok(new { received = true, ignored = "missing pull_request" });
+            }
+
+            var number = numberNode.GetInt32();
+            var merged = pullRequest.TryGetProperty("merged", out var mergedNode) &&
+                         mergedNode.ValueKind == JsonValueKind.True;
+            var state = merged
+                ? "merged"
+                : (pullRequest.TryGetProperty("state", out var stateNode) ? stateNode.GetString() : null);
+
+            await webhooks.HandleReviewAsync("github", number, state, ct);
+            return Results.Ok(new { received = true, number, state });
+        });
+
+        app.MapPost("/api/hooks/gitee", async (
+            HttpContext http,
+            AutofixConfig config,
+            ISecretStore secrets,
+            ScmWebhookService webhooks,
+            ILoggerFactory loggerFactory,
+            CancellationToken ct) =>
+        {
+            using var reader = new StreamReader(http.Request.Body);
+            var body = await reader.ReadToEndAsync(ct);
+            var logger = loggerFactory.CreateLogger("GiteeWebhook");
+
+            if (config.Scm.Providers.TryGetValue("gitee", out var provider) &&
+                !string.IsNullOrWhiteSpace(provider.WebhookSecretRef))
+            {
+                var secret = secrets.Get(provider.WebhookSecretRef);
+                var token = http.Request.Headers["X-Gitee-Token"].FirstOrDefault();
+                if (string.IsNullOrWhiteSpace(secret) || !FixedTimeEquals(secret, token))
+                {
+                    logger.LogWarning("Gitee webhook rejected: invalid token.");
+                    return Results.Unauthorized();
+                }
+            }
+
+            using var document = JsonDocument.Parse(body);
+            var root = document.RootElement;
+            var attributes = root.TryGetProperty("object_attributes", out var objectAttributes)
+                ? objectAttributes
+                : root;
+            var number = attributes.TryGetProperty("iid", out var iidNode) && iidNode.ValueKind == JsonValueKind.Number
+                ? iidNode.GetInt32()
+                : (root.TryGetProperty("number", out var numberNode) && numberNode.ValueKind == JsonValueKind.Number
+                    ? numberNode.GetInt32()
+                    : 0);
+            if (number == 0)
+            {
+                return Results.Ok(new { received = true, ignored = "missing pull request number" });
+            }
+
+            var state = attributes.TryGetProperty("state", out var stateNode)
+                ? stateNode.GetString()
+                : (root.TryGetProperty("state", out var rootState) ? rootState.GetString() : null);
+            await webhooks.HandleReviewAsync("gitee", number, state, ct);
+            return Results.Ok(new { received = true, number, state });
+        });
     }
 
     private static string GetActor(HttpContext http)
@@ -534,6 +623,19 @@ public static class ApiEndpoints
         return roles.Any(role => string.Equals(role, user.Role, StringComparison.OrdinalIgnoreCase))
             ? null
             : Results.StatusCode(StatusCodes.Status403Forbidden);
+    }
+
+    private static bool VerifyGitHubSignature(string body, string? signature, string secret)
+    {
+        if (string.IsNullOrWhiteSpace(signature) ||
+            !signature.StartsWith("sha256=", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(secret));
+        var expected = Convert.ToHexString(hmac.ComputeHash(Encoding.UTF8.GetBytes(body))).ToLowerInvariant();
+        return FixedTimeEquals(expected, signature["sha256=".Length..].ToLowerInvariant());
     }
 
     private static bool FixedTimeEquals(string expected, string? provided)

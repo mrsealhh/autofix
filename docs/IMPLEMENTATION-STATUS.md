@@ -24,7 +24,7 @@
 | Assisted Publish | 完成 | Ed25519 签名发布单 + Skill 哈希 + 部署机执行 + 健康检查 |
 | 发布安全 | 完成 | 环境锁（同环境单发布单）+ 人工审批拦截（`publish approve`） |
 | 发布单防重 | 完成 | 部署机 `.executed` 标记，需 `--force` 才能重跑 |
-| GitLab Webhook | 完成 | MR 合并事件回写任务状态；Token 常量时间校验 |
+| SCM Webhook | 完成（待实例验证） | GitLab Token / GitHub HMAC / Gitee Token；合并事件回写任务状态 |
 | NeedsInput 闭环 | 完成 | Agent 提问 → 任务 NeedsInput → 人工回答 → 重新 Offer → 继续执行 |
 | 会话续接 | 完成（基础） | Run 记录 SessionId；回答后新 Run 复用同 worktree，并按 `Resume` 使用 Claude `--resume` / Codex `exec resume` / OpenCode `--session` |
 | MCP Server | 完成 | 9 个 stdio 工具；已用 MCP C# 客户端验证发现 |
@@ -32,7 +32,7 @@
 | Web 看板 | 完成 | 任务/Offer/Runner/发布单/通知；一键 Demo、接单/拒绝/回答 |
 | 审计 | 完成 | Task 迁移、Offer、Commit、Merge、Publish 全记录 |
 | 跨平台 | 完成（编译） | `win-x64` / `linux-x64`；Windows Service/systemd 预留 |
-| 测试 | 完成 | 28 个单元测试全部通过 |
+| 测试 | 完成 | 30 个单元测试全部通过 |
 
 ## 2. 已验证的端到端链路
 

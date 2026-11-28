@@ -5,8 +5,8 @@ Autofix 通过 `IScmProvider` 统一创建评审、评论、读取检查、合�
 | Provider | 创建评审 | 评论 | 合并 | 检查状态 | Webhook |
 |---|---|---|---|---|---|
 | GitLab | ✅ MR | ✅ | ✅ | ✅ Pipeline | ✅ |
-| GitHub | ✅ PR | ✅ | ✅ | ✅ Check Runs | ⏳ 待接 |
-| Gitee | ✅ PR | ✅ | ✅ | 有限（返回空） | ⏳ 待接 |
+| GitHub | ✅ PR | ✅ | ✅ | ✅ Check Runs | ✅（HMAC，待实例验证） |
+| Gitee | ✅ PR | ✅ | ✅ | 有限（返回空） | ✅（Token，待实例验证） |
 
 ## 配置
 
@@ -72,5 +72,6 @@ $env:AUTOFIX_SECRET_GITLAB_HO_BACKEND = "glpat-xxx"
 
 - `scm.default` 决定平台提交后使用哪个 Provider 创建评审/合并。
 - 多仓项目可以混用 Provider：每个仓库通过 `scmProject` + Provider token map 选择。
-- GitHub/Gitee 的 Webhook 尚未接入；当前只有 GitLab Webhook 会回写 MR 合并状态。
+- Webhook 地址：`/api/hooks/gitlab`、`/api/hooks/github`、`/api/hooks/gitee`。
+- GitHub 使用 `X-Hub-Signature-256` HMAC；Gitee 使用 `X-Gitee-Token`。
 - Gitee 的检查状态 API 能力有限，合并策略会按“无检查”处理，建议保留人工审批。
