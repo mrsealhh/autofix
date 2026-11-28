@@ -18,6 +18,7 @@
 - **隔离执行**：git worktree + bootstrap + `.autofix` 结果契约。
 - **平台验证**：构建/测试/lint/security 命令，日志落盘，失败回灌任务。
 - **失败重试**：按 `agents.maxAttempts` 自动重新排队并生成新 Offer，超过阈值转人工。
+- **队列自愈**：拒绝/过期的 Offer 与退避到期任务由 `QueueScheduler` 自动重新 Offer（优先上次 Runner，其次在线 Runner）。
 - **可观测性**：`/metrics`（任务/Offer/Run/Runner/发布/SSE）与带 DB 检查的 `/healthz`。
 - **Diff 审阅**：ChangeSet 存 patch，看板可查看增/删/块高亮的统一 Diff（超 512KB 截断）。
 - **提交**：平台执行 commit（带 `Task-Id/Run-Id/Agent` trailer）；无远端时保留本地提交。
@@ -33,7 +34,7 @@
 - **实时事件**：`/api/events` SSE + DbContext 变更广播，看板实时刷新（轮询兜底）。
 - **审计/事件**：Task 状态迁移、Commit、Offer、Run 事件全记录。
 - **跨平台**：`win-x64` / `linux-x64`；Windows Service/systemd 预留；SQLite 本地、PostgreSQL 团队环境。
-- **测试**：44 个单元/集成测试（状态机/路由/Agent 解析/配置/SCM 契约/清理/NeedsInput/重试/合并队列/合并前置复验/Webhook 等）。
+- **测试**：48 个单元/集成测试（状态机/路由/Agent 解析/配置/SCM 契约/清理/NeedsInput/重试/队列调度/合并队列/合并前置复验/Webhook 等）。
 
 ---
 

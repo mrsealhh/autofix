@@ -23,6 +23,7 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<ReleaseBatchService>();
         services.AddScoped<TaskRetryService>();
         services.AddScoped<MergePrecheckService>();
+        services.AddScoped<QueueScheduler>();
         return services;
     }
 }
