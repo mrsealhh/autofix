@@ -3,7 +3,7 @@
 - 日期：2026-11-28
 - 代码位置：`F:\gitlab\autofix\autofix`
 - 架构依据：Desktop `AICoding\autofix` 下 v1.0–v1.3 文档
-- 当前提交：`7db814c`
+- 当前提交：`766ae19`
 
 ## 1. 已完成能力
 
@@ -38,9 +38,28 @@
 | Worktree 清理 | 完成 | `autofix workspace cleanup --root ... --days N`，默认 dry-run；按 `.git` 元数据解析仓库并 `git worktree remove` |
 | 审计 | 完成 | Task 迁移、Offer、Commit、Merge、Publish 全记录 |
 | 跨平台 | 完成（编译） | `win-x64` / `linux-x64`；Windows Service/systemd 预留 |
-| 测试 | 完成 | 30 个单元测试全部通过（批量/认证/OIDC 需结合实例做集成验证） |
+| 测试 | 完成 | 34 个单元/集成测试全部通过；统一脚本 `scripts/verify-all.ps1` 全绿 |
 
-## 2. 已验证的端到端链路
+## 2. 统一验证
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\verify-all.ps1 -BasePort 5250
+```
+
+当前结果：
+
+```
+[PASS] Release build
+[PASS] Unit and integration tests
+[PASS] Local end-to-end + publish + rollback
+[PASS] Remote runner claim/complete
+[PASS] RBAC token and role gates
+[PASS] SSE event stream
+[PASS] Working tree is clean
+ALL VERIFICATIONS PASSED
+```
+
+## 3. 已验证的端到端链路
 
 在 Windows 本机（端口 5192）实际跑通：
 
@@ -83,7 +102,7 @@ dotnet run --project src/Autofix.Cli -- publish prepare <taskId> --skill publish
 dotnet run --project src/Autofix.Cli -- publish execute --order order.json
 ```
 
-## 3. 关键实现位置
+## 4. 关键实现位置
 
 | 主题 | 文件 |
 |---|---|
@@ -99,19 +118,19 @@ dotnet run --project src/Autofix.Cli -- publish execute --order order.json
 | GitLab 机器人 | `scripts/gitlab-bot-bootstrap.ps1`、`docs/gitlab-bot-setup.md` |
 | 发布 Skill 样例 | `skills/publish-demo`、`publish-demo-linux`、`publish-noop` |
 
-## 4. 尚未完成（下一阶段）
+## 5. 尚未完成（下一阶段）
 
 1. **真实 SCM 联调**：GitLab/GitHub/Gitee Provider 已实现，但本机无实例，未验证真实 MR/PR/合并/Webhook。
 2. **SQLite Migrations**：PostgreSQL 已有正式 Migrations；SQLite 仍用 `EnsureCreated`（本地开发足够，生产统一用 PG）。
 3. **真实 PostgreSQL/Compose 联调**：本机无 Docker/psql；Provider 与 Compose 已写好但未实测。
-4. **实时推送**：已实现 SSE 实时刷新（看板同时保留轮询兜底）；如需多实例广播可换 Redis backplane。
+4. **多实例实时推送**：SSE 已实现；多实例部署需要 Redis backplane 或共享事件总线。
 5. **真实 Agent 会话续接**：已按 Adapter 传 `Resume`（Claude/Codex/OpenCode），但本机未跑真实 Agent 账号验证；Fake 链路已验证 SessionId 跨 Run 复用。
-6. **发布批量窗口**：环境锁、审批、回滚已实现；批量发布窗口仍待实现。
+6. **发布列车**：批量窗口、环境锁、审批、回滚已实现；跨项目发布列车与自动回滚触发仍待实现。
 7. **RBAC/SSO**：Token 角色门禁、项目成员表、OIDC/JWT 配置已接入；OIDC 需要真实 IdP 验证，项目级成员权限尚未在接口层强制。
-8. **自动 Worktree 清理**：CLI + Runner 定时清理已接入；磁盘配额策略待接。
+8. **Worktree 配额**：CLI + Runner 定时清理已接入；磁盘配额/最大保留数策略待接。
 9. **移动端发布**：仅预留平台/审批字段，未接 APK/TestFlight。
 
-## 5. 已知注意事项
+## 6. 已知注意事项
 
 - `dotnet run --project` 的工作目录是项目目录，配置中的相对路径会按配置文件所在目录解析；默认配置使用仓库根的绝对路径。
 - 个人 Runner 应以登录用户身份运行，否则读不到 Claude/Codex/opencode 登录态。

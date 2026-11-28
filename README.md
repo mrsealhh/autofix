@@ -30,7 +30,7 @@
 - **实时事件**：`/api/events` SSE + DbContext 变更广播，看板实时刷新（轮询兜底）。
 - **审计/事件**：Task 状态迁移、Commit、Offer、Run 事件全记录。
 - **跨平台**：`win-x64` / `linux-x64`；Windows Service/systemd 预留；SQLite 本地、PostgreSQL 团队环境。
-- **测试**：18 个单元测试（状态机/路由/Agent 解析/配置/Seed）。
+- **测试**：34 个单元/集成测试（状态机/路由/Agent 解析/配置/SCM/清理/NeedsInput/Webhook 等）。
 
 ---
 
