@@ -3,6 +3,13 @@ using Microsoft.Extensions.Logging;
 
 namespace Autofix.Application;
 
+public sealed record MergePrecheckResult(bool Passed, string? CommitSha, string? Error)
+{
+    public static MergePrecheckResult Ok(string commitSha) => new(true, commitSha, null);
+
+    public static MergePrecheckResult Fail(string error) => new(false, null, error);
+}
+
 public sealed class MergePrecheckService
 {
     private readonly IGitService _git;
@@ -16,7 +23,7 @@ public sealed class MergePrecheckService
         _logger = logger;
     }
 
-    public async Task<bool> RunLocalAsync(
+    public async Task<MergePrecheckResult> RunLocalAsync(
         TaskRepo taskRepo,
         Repo repo,
         RepoConfig repoConfig,
@@ -26,7 +33,7 @@ public sealed class MergePrecheckService
         if (string.IsNullOrWhiteSpace(taskRepo.WorktreePath) || !Directory.Exists(taskRepo.WorktreePath))
         {
             _logger.LogWarning("Merge precheck skipped: worktree for {Repo} is not local.", repo.ConfigId);
-            return false;
+            return MergePrecheckResult.Fail("merge precheck requires a local worktree");
         }
 
         try
@@ -35,10 +42,8 @@ public sealed class MergePrecheckService
             if (!await _git.RebaseAsync(taskRepo.WorktreePath, $"origin/{repo.DefaultBranch}", cancellationToken))
             {
                 _logger.LogWarning("Merge precheck failed: rebase conflict for {Repo}.", repo.ConfigId);
-                return false;
+                return MergePrecheckResult.Fail("rebase conflict");
             }
-
-            await _git.ForcePushAsync(taskRepo.WorktreePath, repo.Remote, taskRepo.Branch, cancellationToken);
 
             foreach (var verify in VerificationPlanBuilder.Resolve(repoConfig, module, OperatingSystem.IsWindows() ? "windows" : "linux"))
             {
@@ -49,16 +54,19 @@ public sealed class MergePrecheckService
                 if (result.ExitCode != 0 || result.TimedOut)
                 {
                     _logger.LogWarning("Merge precheck failed: {Command} for {Repo}.", verify.Command, repo.ConfigId);
-                    return false;
+                    return MergePrecheckResult.Fail($"verification failed: {verify.Command}");
                 }
             }
 
-            return true;
+            // Only rewrite the remote branch once the rebased tree verified.
+            await _git.ForcePushAsync(taskRepo.WorktreePath, repo.Remote, taskRepo.Branch, cancellationToken);
+            var sha = await _git.GetHeadShaAsync(taskRepo.WorktreePath, cancellationToken);
+            return MergePrecheckResult.Ok(sha);
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Merge precheck failed for {Repo}.", repo.ConfigId);
-            return false;
+            return MergePrecheckResult.Fail(ex.Message);
         }
     }
 }

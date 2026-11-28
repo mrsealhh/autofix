@@ -200,6 +200,17 @@ public sealed class GitService : IGitService
         }
     }
 
+    public async Task<string> GetHeadShaAsync(string worktreePath, CancellationToken cancellationToken = default)
+    {
+        var result = await RunGitAsync(worktreePath, cancellationToken, "rev-parse", "HEAD");
+        if (result.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"git rev-parse failed: {result.StdErr}{result.StdOut}");
+        }
+
+        return result.StdOut.Trim();
+    }
+
     public async Task<bool> RebaseAsync(string worktreePath, string baseRef, CancellationToken cancellationToken = default)
     {
         var result = await RunGitAsync(worktreePath, cancellationToken, "rebase", baseRef);

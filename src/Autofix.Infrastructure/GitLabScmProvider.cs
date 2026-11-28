@@ -184,8 +184,12 @@ public sealed class ScmProviderFactory : IScmProviderFactory
                 return new GitLabScmProvider(http, provider, _secrets, _loggerFactory.CreateLogger<GitLabScmProvider>());
 
             case "github":
+                var isPublicGitHub = Uri.TryCreate(baseUrl, UriKind.Absolute, out var githubUri) &&
+                                     (githubUri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase) ||
+                                      githubUri.Host.Equals("www.github.com", StringComparison.OrdinalIgnoreCase) ||
+                                      githubUri.Host.Equals("api.github.com", StringComparison.OrdinalIgnoreCase));
                 http.BaseAddress = new Uri(
-                    baseUrl.Contains("github.com", StringComparison.OrdinalIgnoreCase)
+                    isPublicGitHub
                         ? "https://api.github.com/"
                         : baseUrl + "/api/v3/");
                 return new GitHubScmProvider(http, provider, _secrets, _loggerFactory.CreateLogger<GitHubScmProvider>());

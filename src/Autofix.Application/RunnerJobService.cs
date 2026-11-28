@@ -408,6 +408,14 @@ public sealed class RunnerJobService
         run.EndedAt = _clock.UtcNow;
         run.Summary = request.Summary;
 
+        var reportedSha = request.Repos
+            .Select(r => r.CommitSha)
+            .FirstOrDefault(sha => !string.IsNullOrWhiteSpace(sha));
+        if (!string.IsNullOrWhiteSpace(reportedSha))
+        {
+            run.CommitSha = reportedSha;
+        }
+
         if (!request.Success)
         {
             if (TaskLifecycle.CanTransition(task.Status, TaskLifecycleStatus.Blocked))
@@ -426,52 +434,44 @@ public sealed class RunnerJobService
             return new TaskViewSummary(task.Id, task.Status);
         }
 
-        await _db.SaveChangesAsync(cancellationToken);
-
-        var taskRepos = task.TaskRepos.ToList();
-        var taskRepoIds = taskRepos.Select(tr => tr.Id).ToArray();
-        var pullRequests = await _db.PullRequests
-            .AsNoTracking()
-            .Where(p => taskRepoIds.Contains(p.TaskRepoId))
-            .ToListAsync(cancellationToken);
-        var changes = await _db.ChangeSets
-            .AsNoTracking()
-            .Where(c => taskRepoIds.Contains(c.TaskRepoId))
-            .ToListAsync(cancellationToken);
-
-        foreach (var taskRepo in taskRepos)
+        if (!string.IsNullOrWhiteSpace(reportedSha) && run.TaskRepoId.HasValue)
         {
-            if (!pullRequests.Any(p => p.TaskRepoId == taskRepo.Id))
+            var change = await _db.ChangeSets
+                .FirstOrDefaultAsync(c => c.TaskRepoId == run.TaskRepoId.Value, cancellationToken);
+            if (change is not null)
             {
-                continue;
-            }
-
-            var commitSha = changes.FirstOrDefault(c => c.TaskRepoId == taskRepo.Id)?.CommitSha;
-            var passed = !string.IsNullOrWhiteSpace(commitSha) &&
-                         await _db.Runs.AnyAsync(r =>
-                             r.Kind == RunKind.MergePrecheck &&
-                             r.TaskRepoId == taskRepo.Id &&
-                             r.Status == RunStatus.Succeeded &&
-                             r.CommitSha == commitSha,
-                             cancellationToken);
-            if (!passed)
-            {
-                _notifications.Queue("merge.precheck_passed", null, task.Title, new
-                {
-                    taskId = task.Id,
-                    taskRepoId = taskRepo.Id
-                });
-                return new TaskViewSummary(task.Id, task.Status);
+                change.CommitSha = reportedSha;
             }
         }
 
-        _audit.Add(ActorType.Runner, actor, "merge.precheck_passed", run.Id.ToString(), null, new { taskId = task.Id });
-        await _merge.MergeTaskAsync(
+        await _db.SaveChangesAsync(cancellationToken);
+
+        _audit.Add(ActorType.Runner, actor, "merge.precheck_passed", run.Id.ToString(), null, new
+        {
+            taskId = task.Id,
+            commitSha = run.CommitSha
+        });
+
+        // Ask the merge service to merge once every repository has a passing
+        // precheck for its current commit. Repositories that still need one get
+        // a pending precheck run created here.
+        var decision = await _merge.MergeTaskAsync(
             task.Id,
             actor,
             automatic: true,
-            skipPrecheck: true,
+            skipPrecheck: false,
             cancellationToken: cancellationToken);
+        if (decision.Allowed)
+        {
+            _notifications.Queue("merge.precheck_passed", null, task.Title, new
+            {
+                taskId = task.Id,
+                runId = run.Id,
+                commitSha = run.CommitSha
+            });
+            await _db.SaveChangesAsync(cancellationToken);
+        }
+
         return new TaskViewSummary(task.Id, task.Status);
     }
 

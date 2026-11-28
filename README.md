@@ -33,7 +33,7 @@
 - **实时事件**：`/api/events` SSE + DbContext 变更广播，看板实时刷新（轮询兜底）。
 - **审计/事件**：Task 状态迁移、Commit、Offer、Run 事件全记录。
 - **跨平台**：`win-x64` / `linux-x64`；Windows Service/systemd 预留；SQLite 本地、PostgreSQL 团队环境。
-- **测试**：37 个单元/集成测试（状态机/路由/Agent 解析/配置/SCM/清理/NeedsInput/重试/合并队列/Webhook 等）。
+- **测试**：44 个单元/集成测试（状态机/路由/Agent 解析/配置/SCM 契约/清理/NeedsInput/重试/合并队列/合并前置复验/Webhook 等）。
 
 ---
 
@@ -172,6 +172,8 @@ delivery:
   merge:
     mode: auto_with_restrictions   # auto | auto_with_restrictions | human | disabled
     protectedPaths: ["**/appsettings*.json", "**/Migrations/**"]
+    mergeQueue: per_repo
+    precheck: true                 # fetch/rebase/verify 通过后再 force-push 与合并
   publish:
     mode: auto_after_merge
 publish:

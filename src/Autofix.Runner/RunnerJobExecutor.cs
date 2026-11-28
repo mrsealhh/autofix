@@ -38,6 +38,20 @@ public sealed class RunnerJobExecutor
                 result.Success = precheck.Success;
                 result.Error = precheck.Error;
                 result.Summary = precheck.Summary;
+                var precheckRepo = job.Repos.FirstOrDefault();
+                if (precheckRepo is not null)
+                {
+                    result.Repos.Add(new RunnerRepoResult
+                    {
+                        TaskRepoId = precheckRepo.TaskRepoId,
+                        Branch = precheckRepo.Branch,
+                        CommitSha = precheck.CommitSha,
+                        Pushed = precheck.Success,
+                        Success = precheck.Success,
+                        Summary = precheck.Summary,
+                        Error = precheck.Error
+                    });
+                }
             }
             else
             {
@@ -93,7 +107,7 @@ public sealed class RunnerJobExecutor
         }
     }
 
-    private async Task<(bool Success, string? Error, string Summary)> ExecuteMergePrecheckAsync(
+    private async Task<(bool Success, string? Error, string Summary, string? CommitSha)> ExecuteMergePrecheckAsync(
         RunnerJobView job,
         string workspaceRoot,
         CancellationToken cancellationToken)
@@ -101,7 +115,7 @@ public sealed class RunnerJobExecutor
         var repo = job.Repos.FirstOrDefault();
         if (repo is null)
         {
-            return (false, "merge precheck has no repository", "Merge precheck failed.");
+            return (false, "merge precheck has no repository", "Merge precheck failed.", null);
         }
 
         var worktreePath = string.IsNullOrWhiteSpace(repo.WorktreePath)
@@ -118,25 +132,26 @@ public sealed class RunnerJobExecutor
             await _git.FetchAsync(repo.Path, repo.Remote, cancellationToken);
             if (!await _git.RebaseAsync(worktreePath, repo.BaseRef, cancellationToken))
             {
-                return (false, "rebase conflict", "Merge precheck failed: rebase conflict.");
+                return (false, "rebase conflict", "Merge precheck failed: rebase conflict.", null);
             }
-
-            await _git.ForcePushAsync(worktreePath, repo.Remote, repo.Branch, cancellationToken);
 
             foreach (var verify in repo.Verify)
             {
                 var result = await RunShellAsync(verify.Command, worktreePath, TimeSpan.FromMinutes(20), cancellationToken);
                 if (result.ExitCode != 0 || result.TimedOut)
                 {
-                    return (false, $"verification failed: {verify.Command}", "Merge precheck failed: verification.");
+                    return (false, $"verification failed: {verify.Command}", "Merge precheck failed: verification.", null);
                 }
             }
 
-            return (true, null, "Merge precheck passed.");
+            // Only rewrite the remote branch once the rebased tree verified.
+            await _git.ForcePushAsync(worktreePath, repo.Remote, repo.Branch, cancellationToken);
+            var sha = await _git.GetHeadShaAsync(worktreePath, cancellationToken);
+            return (true, null, "Merge precheck passed.", sha);
         }
         catch (Exception ex)
         {
-            return (false, ex.Message, "Merge precheck failed: " + ex.Message);
+            return (false, ex.Message, "Merge precheck failed: " + ex.Message, null);
         }
     }
 

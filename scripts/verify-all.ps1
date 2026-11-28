@@ -135,6 +135,12 @@ if (-not $SkipE2E) {
             $diff = Invoke-RestMethod "$server/api/tasks/$($task.id)/diff/$($diffRepo.id)"
             if ([string]::IsNullOrWhiteSpace($diff.diffText)) { throw 'diff endpoint returned an empty patch' }
 
+            $events = @(Invoke-RestMethod "$server/api/tasks/$($task.id)/events?limit=5")
+            if ($events.Count -eq 0) { throw 'event log endpoint returned no events' }
+            if ($events.Count -gt 5) { throw 'event log endpoint ignored limit' }
+            $eventsPage = @(Invoke-RestMethod "$server/api/tasks/$($task.id)/events?limit=2&offset=0")
+            if ($eventsPage.Count -gt 2) { throw 'event log endpoint ignored offset/limit' }
+
             $orders = @()
             for ($i = 0; $i -lt 20; $i++) {
                 $orders = @(Invoke-RestMethod "$server/api/publish-orders")

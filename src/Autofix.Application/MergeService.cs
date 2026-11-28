@@ -74,11 +74,16 @@ public sealed class MergeService
                 }
 
                 var change = await _db.ChangeSets
-                    .AsNoTracking()
                     .FirstOrDefaultAsync(c => c.TaskRepoId == taskRepo.Id, cancellationToken);
                 var commitSha = change?.CommitSha;
-                var passed = !string.IsNullOrWhiteSpace(commitSha) &&
-                             await _db.Runs.AnyAsync(r =>
+                if (string.IsNullOrWhiteSpace(commitSha))
+                {
+                    decision.Allowed = false;
+                    decision.Blockers.Add($"no committed change to precheck for {taskRepo.Repo.ConfigId}");
+                    break;
+                }
+
+                var passed = await _db.Runs.AnyAsync(r =>
                                  r.Kind == RunKind.MergePrecheck &&
                                  r.TaskRepoId == taskRepo.Id &&
                                  r.Status == RunStatus.Succeeded &&
@@ -99,16 +104,29 @@ public sealed class MergeService
                     Directory.Exists(taskRepo.WorktreePath) &&
                     repoConfig is not null)
                 {
-                    var ok = await _precheck.RunLocalAsync(taskRepo, taskRepo.Repo!, repoConfig, module, cancellationToken);
-                    if (!ok)
+                    var result = await _precheck.RunLocalAsync(taskRepo, taskRepo.Repo!, repoConfig, module, cancellationToken);
+                    if (!result.Passed)
                     {
                         decision.Allowed = false;
-                        decision.Blockers.Add($"merge precheck failed for {taskRepo.Repo.ConfigId}");
+                        decision.Blockers.Add($"merge precheck failed for {taskRepo.Repo.ConfigId}: {result.Error}");
+                        _notifications.Queue("merge.precheck_failed", null, task.Title, new
+                        {
+                            taskId = task.Id,
+                            taskRepoId = taskRepo.Id,
+                            error = result.Error
+                        });
                         break;
                     }
 
+                    // The rebase may have rewritten the branch head; keep the
+                    // ChangeSet and the precheck evidence on the new commit.
+                    if (!string.IsNullOrWhiteSpace(result.CommitSha) && change is not null)
+                    {
+                        change.CommitSha = result.CommitSha;
+                    }
+
                     var runnerId = await _db.Runs
-                        .Where(r => r.TaskId == task.Id)
+                        .Where(r => r.TaskId == task.Id && r.Kind == RunKind.Work)
                         .OrderByDescending(r => r.StartedAt ?? r.EndedAt)
                         .Select(r => r.RunnerId)
                         .FirstOrDefaultAsync(cancellationToken);
@@ -116,9 +134,9 @@ public sealed class MergeService
                     {
                         TaskId = task.Id,
                         TaskRepoId = taskRepo.Id,
-                        RunnerId = runnerId == Guid.Empty ? Guid.Empty : runnerId,
+                        RunnerId = runnerId,
                         Kind = RunKind.MergePrecheck,
-                        CommitSha = change?.CommitSha,
+                        CommitSha = result.CommitSha ?? commitSha,
                         Status = RunStatus.Succeeded,
                         StartedAt = _clock.UtcNow,
                         EndedAt = _clock.UtcNow,
@@ -139,6 +157,24 @@ public sealed class MergeService
                         .OrderByDescending(r => r.StartedAt ?? r.EndedAt)
                         .Select(r => r.RunnerId)
                         .FirstOrDefaultAsync(cancellationToken);
+
+                    // Prefer the runner that produced the change, but fall back to
+                    // any online runner when that machine went away.
+                    var affinityOnline = runnerId != Guid.Empty &&
+                                         await _db.Runners.AnyAsync(r =>
+                                             r.Id == runnerId &&
+                                             r.Status == RunnerStatus.Online &&
+                                             !r.Paused,
+                                             cancellationToken);
+                    if (!affinityOnline)
+                    {
+                        runnerId = await _db.Runners
+                            .Where(r => r.Status == RunnerStatus.Online && !r.Paused)
+                            .OrderByDescending(r => r.AutoAccept)
+                            .Select(r => r.Id)
+                            .FirstOrDefaultAsync(cancellationToken);
+                    }
+
                     if (runnerId == Guid.Empty)
                     {
                         decision.Allowed = false;
@@ -152,7 +188,7 @@ public sealed class MergeService
                         TaskRepoId = taskRepo.Id,
                         RunnerId = runnerId,
                         Kind = RunKind.MergePrecheck,
-                        CommitSha = change?.CommitSha,
+                        CommitSha = commitSha,
                         Status = RunStatus.Pending
                     });
                 }

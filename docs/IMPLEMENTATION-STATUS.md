@@ -3,7 +3,7 @@
 - 日期：2026-11-28
 - 代码位置：`F:\gitlab\autofix\autofix`
 - 架构依据：Desktop `AICoding\autofix` 下 v1.0–v1.3 文档
-- 当前提交：`7abde5e`
+- 当前提交：`d2f43b7`
 - 性能/交互评审：[PERFORMANCE-UX-REVIEW.md](PERFORMANCE-UX-REVIEW.md)
 
 ## 1. 已完成能力
@@ -22,7 +22,11 @@
 | 提交 | 完成 | 平台 commit + trailers；无远端保留本地提交 |
 | Merge Request | 完成 | GitLab / GitHub / Gitee Provider；token 缺失时跳过并保留本地提交 |
 | 自动合并策略 | 完成 | 风险评分、受保护路径/迁移/依赖阻断、人工兜底 |
-| Merge Queue | 完成（单实例） | 按 RepoId 串行合并；合并前检查 SCM checks；失败阻断/PartiallyMerged；多实例需 DB/Redis 锁 |
+| Merge Queue | 完成 | 按 RepoId 串行；PostgreSQL advisory lock / SQLite 本地锁；合并前检查 SCM checks；失败阻断/PartiallyMerged |
+| Merge 前置复验 | 完成 | `precheck` 开启后先在本地或 Runner 执行 fetch/rebase/verify，通过后才 force-push 与合并；回传 rebase 后新 HEAD，ChangeSet 同步更新 |
+| SCM 契约测试 | 完成（待实例联调） | Stub HTTP 校验 GitLab/GitHub/Gitee 的 URL、Token、请求体与 checks 解析；修正 GHE 主机判定 |
+| 事件历史 | 完成 | `/api/tasks/{id}/events?runId&limit&offset` + 前端 Full event log 分页弹窗 |
+| 通知聚合 | 完成 | 同任务同事件在 Outbox 分发时合并为一条聚合通知 |
 | Assisted Publish | 完成 | Ed25519 签名发布单 + Skill 哈希 + 部署机执行 + 健康检查 |
 | 发布批量窗口 | 完成 | `ScheduledRelease` 队列；按 `batchWindow` 聚合任务后生成一个发布单 |
 | 发布安全 | 完成 | 环境锁（同环境单发布单）+ 人工审批拦截（`publish approve`）+ Skill rollback 步骤 |
@@ -44,7 +48,7 @@
 | 可观测性 | 完成 | `/metrics` 输出任务/Offer/Run/Runner/发布/批量/SSE 指标；`/healthz` 带 DB 检查 |
 | Diff 审阅 | 完成 | ChangeSet 存 patch（512KB 上限）+ `/api/tasks/{id}/diff/{repoId}` + 前端高亮弹窗 |
 | 任务分页 | 完成 | API `limit/offset`；前端 Load more（最大 1000） |
-| 测试 | 完成 | 37 个单元/集成测试全部通过；统一脚本 `scripts/verify-all.ps1` 全绿 |
+| 测试 | 完成 | 44 个单元/集成测试全部通过；统一脚本 `scripts/verify-all.ps1` 全绿 |
 
 ## 2. 统一验证
 

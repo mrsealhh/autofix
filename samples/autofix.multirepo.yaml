@@ -76,7 +76,6 @@ delivery:
     limits: { maxDiffLines: 800, maxFiles: 40 }
     mergeQueue: per_repo
     precheck: true
-    revalidateAfterRebase: true
   publish:
     mode: auto_after_merge
     require: [merged, reviewVerdictAvailable, healthCheckDefined, manifestComplete]

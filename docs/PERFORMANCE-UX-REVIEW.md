@@ -26,8 +26,10 @@
 | 详情 patch 误加载 | 任务详情只为判断有无 diff 也会读完整 patch | 详情查询只投影 `DiffText.Length > 0`，patch 由 diff 接口按需加载 |
 | 失败任务直接终止 | 偶发验证/环境问题需要人工重新发起 | `TaskRetryService` 按 `agents.maxAttempts`（默认 2）自动重新排队并生成新 Offer |
 | 缺少运行时指标 | 无法观察队列/运行/Runner 状态 | `/metrics` 输出任务状态、Offer、Run、Runner、发布单、批量队列、SSE 订阅数 |
-| 同仓并发合并 | 两个任务可能同时合并同一目标分支 | `IMergeQueue` 按 RepoId 串行化；合并前读取 SCM checks，失败/取消则阻断并标记 PartiallyMerged |
+| 同仓并发合并 | 两个任务可能同时合并同一目标分支 | `IMergeQueue` 按 RepoId 串行化（PG advisory lock / SQLite 本地锁）；合并前读取 SCM checks，失败/取消则阻断并标记 PartiallyMerged |
+| 合并前未同步主干 | 分支落后或冲突时直接合并 | `precheck`：本地或 Runner 执行 fetch/rebase/verify，通过后才 force-push 并合并；失败保持原分支 |
 | 失败立即重试 | 环境抖动时连续打爆 Runner | `NextAttemptAt` + `RetrySchedulerService`：30s 起指数退避，最大 30min；到期才生成新 Offer |
+| SCM 无实例无法联调 | 真实 GitLab/GitHub/Gitee 不可用时空接口回归 | 新增 SCM 契约测试：用 stub HTTP 校验 URL/Token/请求体/checks 解析；修正 GHE 主机被误判为 github.com 的问题 |
 
 ### 1.2 目标 KPI（建议纳入后续压测）
 
@@ -74,10 +76,13 @@
 
 ### 2.3 仍建议补强
 
-1. **重试退避**：当前重试立即生成 Offer；建议按 `attempt` 指数退避，并区分“代码失败/环境失败”。
-2. **Merge Queue**：同仓合并已串行并检查 SCM checks；rebase 后强制复验仍待补（远程工作区在 Runner 上，需要把复验作为 Merge 前置 Job）。
-3. **发布列车**：跨项目依赖排序、冻结窗口、失败自动回滚。
-4. **幂等/并发**：Offer 接受、发布结果、Webhook 使用条件更新/并发令牌，防重复执行。
+1. ~~重试退避~~：已实现 `NextAttemptAt` 指数退避 + `RetrySchedulerService`；仍可区分“代码失败/环境失败”采用不同策略。
+2. ~~Merge 前置复验~~：已实现本地与 Runner 两条 precheck 路径（fetch/rebase/verify/force-push）；真实远程仓库/多 Runner 仍需实例联调。
+3. ~~Merge Queue~~：已按 RepoId 串行，SQLite 走本地锁、PostgreSQL 走 advisory lock；合并前检查 SCM checks。
+4. ~~事件历史~~：已提供 `/api/tasks/{id}/events` 分页接口与前端 Full event log 弹窗。
+5. ~~通知聚合~~：Outbox 分发时按“任务 + 事件 + 渠道”合并为一条聚合通知。
+6. **发布列车**：跨项目依赖排序、冻结窗口、失败自动回滚（未做）。
+7. **幂等/并发**：Offer 接受、发布结果、Webhook 使用条件更新/并发令牌，防重复执行（部分做）。
 
 ---
 
@@ -110,11 +115,11 @@
 ### 3.3 仍待完善
 
 1. **并排 Diff**：当前是统一 patch 弹窗；可接 CodeMirror MergeView 做左右并排/按块评论。
-2. **详情历史分页**：事件只显示最近 8 条，建议“加载更多/独立日志页”。
+2. ~~详情历史分页~~：已提供 Full event log 分页弹窗；任务详情仍只展示最近 8 条作为摘要。
 3. **任务看板**：按状态分列、拖拽、批量操作。
 4. **移动端**：当前响应式可用，但卡片较多；建议折叠为 Tab。
 5. **OIDC + SSE**：EventSource 不能带 Authorization header，OIDC 模式需短期 ticket。
-6. **通知去重/聚合**：当前 Outbox 可靠，但同一任务多事件会连续推送；建议按任务聚合窗口。
+6. ~~通知去重/聚合~~：已按“任务 + 事件 + 渠道”在 Outbox 分发时聚合。
 
 ---
 
@@ -124,7 +129,7 @@
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\verify-all.ps1 -BasePort 5260
 ```
 
-结果：Release build、37 个测试、本地闭环、远程 Runner、RBAC、SSE、指标接口、Diff 接口、工作区清洁全部通过。
+结果：Release build、44 个测试、本地闭环、远程 Runner、RBAC、SSE、指标接口、Diff 接口、事件日志接口、工作区清洁全部通过。
 
 ---
 

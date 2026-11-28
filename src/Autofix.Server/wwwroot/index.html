@@ -569,18 +569,20 @@ async function showTask(id, force = false) {
 
 let logTaskId = null;
 let logOffset = 0;
+let logHasMore = false;
 const logItems = [];
 
 function renderLogItems() {
   $('logBody').innerHTML = logItems.length
     ? logItems.map(e => `<div class="log-item"><span class="log-meta">${new Date(e.createdAt).toLocaleTimeString()} · ${escapeHtml(e.type)} · #${e.seq}</span><span class="log-text">${escapeHtml(e.text)}</span></div>`).join('')
     : '<div class="diff-empty">No events.</div>';
-  $('logMore').style.display = logItems.length >= 100 ? '' : 'none';
+  $('logMore').style.display = logHasMore ? '' : 'none';
 }
 
 async function showLogs(taskId) {
   logTaskId = taskId;
   logOffset = 0;
+  logHasMore = false;
   logItems.length = 0;
   $('logTitle').textContent = 'Event log';
   $('logBody').innerHTML = '<div class="diff-empty">Loading…</div>';
@@ -593,6 +595,7 @@ async function loadMoreLogs() {
   try {
     const page = await api(`/api/tasks/${logTaskId}/events?limit=100&offset=${logOffset}`);
     logOffset += page.length;
+    logHasMore = page.length === 100;
     logItems.push(...page);
     $('logTitle').textContent = `Event log · ${logItems.length} event(s)`;
     renderLogItems();

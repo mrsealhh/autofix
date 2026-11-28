@@ -136,7 +136,6 @@ public sealed class MergePolicyConfig
     public LimitsConfig Limits { get; set; } = new();
     public string MergeQueue { get; set; } = "per_repo";
     public bool Precheck { get; set; }
-    public bool RevalidateAfterRebase { get; set; } = true;
 }
 
 public sealed class LimitsConfig
