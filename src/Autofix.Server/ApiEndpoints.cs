@@ -180,10 +180,11 @@ public static class ApiEndpoints
             string? status,
             string? project,
             int? limit,
+            int? offset,
             TaskService tasks,
             CancellationToken ct) =>
         {
-            return Results.Ok(await tasks.ListAsync(status, project, limit ?? 100, ct));
+            return Results.Ok(await tasks.ListAsync(status, project, limit ?? 100, offset ?? 0, ct));
         });
 
         app.MapGet("/api/tasks/{id:guid}/diff/{taskRepoId:guid}", async (

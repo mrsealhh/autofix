@@ -211,7 +211,8 @@ publish:
 | GET | `/metrics` | Prometheus 文本指标 |
 | GET | `/api/projects` | 项目/仓库/模块 |
 | POST | `/api/requirements` | 创建需求并生成 Task |
-| GET | `/api/tasks` / `/api/tasks/{id}` | 任务列表/详情（含 Run/事件/验证） |
+| GET | `/api/tasks?limit=&offset=` / `/api/tasks/{id}` | 任务列表/详情（含 Run/事件/验证；详情有上限） |
+| GET | `/api/tasks/{id}/diff/{repoId}` | 查看该仓变更 patch |
 | POST | `/api/tasks/{id}/offer` | 向 Runner 发 Offer |
 | GET | `/api/offers` | Offer 列表 |
 | POST | `/api/offers/{id}/accept` | 接单并创建 Run |

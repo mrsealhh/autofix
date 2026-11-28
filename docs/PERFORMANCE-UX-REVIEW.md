@@ -22,6 +22,8 @@
 | Runner 卡死/离线任务悬挂 | Run 永久 `Running` | 新增 60s 恢复扫描：90s 无心跳 Runner → Offline；超过 `MaxRunMinutes`（默认 120）→ Run Unknown + Task Failed + 通知 |
 | 看板全量轮询 | 无变化也反复刷新 | SSE `/api/events` 实时触发，8s 轮询兜底 |
 | 无 Diff 审阅 | 只能看 commit/stat，无法核对改动 | ChangeSet 存 patch（上限 512KB）；`/api/tasks/{id}/diff/{repoId}` + 前端 Diff 弹窗（增/删/块高亮） |
+| 任务列表固定 100 条 | 任务增长后看不到更早任务 | API `limit/offset`；前端任务列表「Load more」逐步扩展到 1000 |
+| 详情 patch 误加载 | 任务详情只为判断有无 diff 也会读完整 patch | 详情查询只投影 `DiffText.Length > 0`，patch 由 diff 接口按需加载 |
 | 失败任务直接终止 | 偶发验证/环境问题需要人工重新发起 | `TaskRetryService` 按 `agents.maxAttempts`（默认 2）自动重新排队并生成新 Offer |
 | 缺少运行时指标 | 无法观察队列/运行/Runner 状态 | `/metrics` 输出任务状态、Offer、Run、Runner、发布单、批量队列、SSE 订阅数 |
 

@@ -167,6 +167,7 @@
     .diff-line.hunk { color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
     .diff-line.meta { color: var(--muted); }
     .diff-empty { padding: 24px 14px; color: var(--muted); }
+    .load-more { padding: 12px 14px; display: flex; justify-content: center; border-top: 1px solid var(--line); }
     @media (max-width: 980px) {
       main { grid-template-columns: 1fr; }
       .list { max-height: 46vh; }
@@ -245,7 +246,7 @@
 <script>
 const state = {
   tasks: [], offers: [], runners: [], orders: [], notifications: [],
-  selectedTask: null, detailKey: null, answerDraft: ''
+  selectedTask: null, detailKey: null, answerDraft: '', taskLimit: 100
 };
 const $ = (id) => document.getElementById(id);
 
@@ -334,7 +335,9 @@ function renderTasks() {
         <span>${new Date(task.createdAt).toLocaleString()}</span>
       </div>
     </div>
-  `).join('');
+  `).join('') + (state.tasks.length >= state.taskLimit
+    ? '<div class="load-more"><button class="ghost" id="loadMoreBtn">Load more</button></div>'
+    : '');
   root.querySelectorAll('[data-task]').forEach(el => {
     const open = () => showTask(el.dataset.task);
     el.addEventListener('click', open);
@@ -342,6 +345,13 @@ function renderTasks() {
       if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); open(); }
     });
   });
+  const loadMore = $('loadMoreBtn');
+  if (loadMore) {
+    loadMore.addEventListener('click', () => {
+      state.taskLimit = Math.min(1000, state.taskLimit + 100);
+      refresh();
+    });
+  }
 }
 
 function renderOffers() {
@@ -631,7 +641,7 @@ async function refresh() {
   try {
     const [health, tasks, offers, runners, orders, notifications] = await Promise.all([
       fetch('/healthz').then(r => r.ok).catch(() => false),
-      api('/api/tasks'),
+      api(`/api/tasks?limit=${state.taskLimit}`),
       api('/api/offers?status=Offered'),
       api('/api/runners'),
       api('/api/publish-orders'),

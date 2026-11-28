@@ -234,8 +234,11 @@ public sealed class TaskService
         string? status = null,
         string? projectKey = null,
         int limit = 100,
+        int offset = 0,
         CancellationToken cancellationToken = default)
     {
+        limit = Math.Clamp(limit, 1, 1000);
+        offset = Math.Max(0, offset);
         var query = _db.Tasks
             .Include(t => t.Project)
             .Include(t => t.TaskRepos).ThenInclude(r => r.Repo)
@@ -256,6 +259,7 @@ public sealed class TaskService
             .AsSplitQuery()
             .OrderByDescending(t => t.Priority)
             .ThenByDescending(t => t.CreatedAt)
+            .Skip(offset)
             .Take(limit)
             .ToListAsync(cancellationToken);
 
