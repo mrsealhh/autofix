@@ -632,6 +632,9 @@ namespace Autofix.Infrastructure.Migrations.Postgres
                     b.Property<Guid>("RunnerId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("SessionId")
+                        .HasColumnType("text");
+
                     b.Property<DateTimeOffset?>("StartedAt")
                         .HasColumnType("timestamp with time zone");
 

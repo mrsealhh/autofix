@@ -297,6 +297,7 @@ public sealed class TaskService
                 EndedAt = r.EndedAt,
                 ExitCode = r.ExitCode,
                 Summary = r.Summary,
+                SessionId = r.SessionId,
                 InputTokens = r.InputTokens,
                 OutputTokens = r.OutputTokens,
                 Events = r.Events.OrderBy(e => e.Seq).Select(e => new AgentEventView

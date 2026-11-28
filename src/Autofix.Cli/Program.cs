@@ -500,7 +500,7 @@ static void PrintTask(TaskView task)
 
     foreach (var run in task.Runs)
     {
-        Console.WriteLine($"  run {run.Id}: {run.Status} exit={run.ExitCode} summary={run.Summary}");
+        Console.WriteLine($"  run {run.Id}: {run.Status} exit={run.ExitCode} session={run.SessionId ?? "-"} summary={run.Summary}");
         foreach (var verification in run.Verifications)
         {
             Console.WriteLine($"    verify {verification.Kind}: {verification.Status} exit={verification.ExitCode}");

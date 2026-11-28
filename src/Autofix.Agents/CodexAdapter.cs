@@ -10,14 +10,17 @@ public sealed class CodexAdapter : AgentAdapterBase
 
     public override AgentCommand BuildCommand(AgentRunRequest request)
     {
-        var args = new List<string>
+        var args = new List<string> { "exec" };
+        if (request.Resume && !string.IsNullOrWhiteSpace(request.SessionId))
         {
-            "exec",
-            "--json",
-            "--full-auto",
-            "-C",
-            request.WorkingDirectory
-        };
+            args.Add("resume");
+            args.Add(request.SessionId!);
+        }
+
+        args.Add("--json");
+        args.Add("--full-auto");
+        args.Add("-C");
+        args.Add(request.WorkingDirectory);
 
         if (!string.IsNullOrWhiteSpace(request.Model))
         {

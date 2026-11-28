@@ -13,6 +13,8 @@ public sealed class RunnerJobView
     public string? Model { get; set; }
     public bool UseFake { get; set; }
     public string Platform { get; set; } = "windows";
+    public string? SessionId { get; set; }
+    public bool Resume { get; set; }
     public int TimeoutMinutes { get; set; } = 45;
     public string Prompt { get; set; } = string.Empty;
     public string ResultSchema { get; set; } = string.Empty;
@@ -57,6 +59,7 @@ public sealed class RunnerRepoResult
     public string? DiffStat { get; set; }
     public long InputTokens { get; set; }
     public long OutputTokens { get; set; }
+    public string? SessionId { get; set; }
     public List<string> Files { get; set; } = new();
     public bool Pushed { get; set; }
     public bool Success { get; set; }
@@ -74,6 +77,7 @@ public sealed class RunnerJobResultRequest
     public string Summary { get; set; } = string.Empty;
     public string? Error { get; set; }
     public string? QuestionsJson { get; set; }
+    public string? SessionId { get; set; }
     public long InputTokens { get; set; }
     public long OutputTokens { get; set; }
     public List<RunnerRepoResult> Repos { get; set; } = new();

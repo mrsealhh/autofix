@@ -26,12 +26,13 @@
 | 发布单防重 | 完成 | 部署机 `.executed` 标记，需 `--force` 才能重跑 |
 | GitLab Webhook | 完成 | MR 合并事件回写任务状态；Token 常量时间校验 |
 | NeedsInput 闭环 | 完成 | Agent 提问 → 任务 NeedsInput → 人工回答 → 重新 Offer → 继续执行 |
+| 会话续接 | 完成（基础） | Run 记录 SessionId；回答后新 Run 复用同 worktree，并按 `Resume` 使用 Claude `--resume` / Codex `exec resume` / OpenCode `--session` |
 | MCP Server | 完成 | 9 个 stdio 工具；已用 MCP C# 客户端验证发现 |
 | 通知 | 完成 | Outbox + 站内 + 可选 Webhook |
 | Web 看板 | 完成 | 任务/Offer/Runner/发布单/通知；一键 Demo、接单/拒绝/回答 |
 | 审计 | 完成 | Task 迁移、Offer、Commit、Merge、Publish 全记录 |
 | 跨平台 | 完成（编译） | `win-x64` / `linux-x64`；Windows Service/systemd 预留 |
-| 测试 | 完成 | 26 个单元测试全部通过 |
+| 测试 | 完成 | 28 个单元测试全部通过 |
 
 ## 2. 已验证的端到端链路
 
@@ -98,7 +99,7 @@ dotnet run --project src/Autofix.Cli -- publish execute --order order.json
 2. **SQLite Migrations**：PostgreSQL 已有正式 Migrations；SQLite 仍用 `EnsureCreated`（本地开发足够，生产统一用 PG）。
 3. **真实 PostgreSQL/Compose 联调**：本机无 Docker/psql；Provider 与 Compose 已写好但未实测。
 4. **SignalR 实时流**：看板目前轮询。
-5. **会话级 Resume**：NeedsInput 回答会重新生成 Offer/新 Run，复用本机 worktree，但不保证续接原 Agent 会话（可在后续接 `--resume`/session affinity）。
+5. **真实 Agent 会话续接**：已按 Adapter 传 `Resume`（Claude/Codex/OpenCode），但本机未跑真实 Agent 账号验证；Fake 链路已验证 SessionId 跨 Run 复用。
 6. **发布批量窗口/回滚单**：环境锁与审批已实现；批量发布窗口、自动回滚单仍待实现。
 7. **RBAC/SSO**：已支持多用户 Token + 角色门禁；仍需接 OIDC/SSO 和项目级成员表。
 8. **Worktree 清理策略**：当前保留，需按保留天数/磁盘配额回收。

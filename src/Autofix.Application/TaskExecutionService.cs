@@ -181,6 +181,12 @@ public sealed class TaskExecutionService
         await PrepareAutofixFilesAsync(worktree.Path, task, repo, taskRepo, repoConfig, module, cancellationToken);
 
         var agentKind = ResolveAgentKind();
+        var previousSession = await _db.Runs
+            .Where(r => r.TaskId == task.Id && r.Id != run.Id && r.SessionId != null)
+            .OrderByDescending(r => r.StartedAt ?? r.EndedAt)
+            .Select(r => r.SessionId)
+            .FirstOrDefaultAsync(cancellationToken);
+
         var agentRequest = new AgentExecutionRequest
         {
             Kind = agentKind,
@@ -189,6 +195,8 @@ public sealed class TaskExecutionService
             Model = ResolveModel(agentKind),
             PermissionProfile = "work",
             Timeout = TimeSpan.FromMinutes(Math.Max(1, _config.Agents.TimeoutMinutes)),
+            SessionId = previousSession,
+            Resume = !string.IsNullOrWhiteSpace(previousSession),
             OutputSchemaPath = Path.Combine(worktree.Path, ".autofix", "result.schema.json"),
             ResultPath = Path.Combine(worktree.Path, ".autofix", "result.json")
         };
@@ -213,6 +221,7 @@ public sealed class TaskExecutionService
         run.InputTokens += execution.InputTokens;
         run.OutputTokens += execution.OutputTokens;
         run.ResultJson = execution.StructuredResultJson;
+        run.SessionId = execution.SessionId ?? previousSession;
         if (!string.IsNullOrWhiteSpace(execution.Summary))
         {
             run.Summary = execution.Summary;

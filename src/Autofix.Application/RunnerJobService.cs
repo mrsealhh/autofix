@@ -99,9 +99,16 @@ public sealed class RunnerJobService
             });
         }
 
+        var previousSession = await _db.Runs
+            .Where(r => r.TaskId == task.Id && r.Id != run.Id && r.SessionId != null)
+            .OrderByDescending(r => r.StartedAt ?? r.EndedAt)
+            .Select(r => r.SessionId)
+            .FirstOrDefaultAsync(cancellationToken);
+
         run.Status = RunStatus.Running;
         run.StartedAt = _clock.UtcNow;
         run.AffinityRunnerId = runner.Id;
+        run.SessionId = previousSession;
         task.Status = TaskLifecycleStatus.Running;
         task.UpdatedAt = _clock.UtcNow;
 
@@ -131,6 +138,8 @@ public sealed class RunnerJobService
             Model = string.IsNullOrWhiteSpace(_config.Agents.DefaultModel) ? null : _config.Agents.DefaultModel,
             UseFake = _config.Agents.UseFake,
             Platform = platform,
+            SessionId = previousSession,
+            Resume = !string.IsNullOrWhiteSpace(previousSession),
             TimeoutMinutes = Math.Max(1, _config.Agents.TimeoutMinutes),
             ResultSchema = AgentPromptBuilder.ResultSchema,
             Repos = repos
@@ -162,6 +171,7 @@ public sealed class RunnerJobService
         run.ExitCode = request.Success ? 0 : 1;
         run.Summary = request.Summary;
         run.ResultJson = JsonUtil.Serialize(request);
+        run.SessionId = request.SessionId ?? run.SessionId;
         run.InputTokens = request.InputTokens;
         run.OutputTokens = request.OutputTokens;
 

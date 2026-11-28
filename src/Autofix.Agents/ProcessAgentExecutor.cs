@@ -30,6 +30,7 @@ public sealed class ProcessAgentExecutor : IAgentExecutor
             PermissionProfile = request.PermissionProfile,
             Timeout = request.Timeout,
             SessionId = request.SessionId,
+            Resume = request.Resume,
             OutputSchemaPath = request.OutputSchemaPath,
             ResultPath = request.ResultPath,
             Environment = request.Environment
@@ -38,6 +39,7 @@ public sealed class ProcessAgentExecutor : IAgentExecutor
         var raw = new StringBuilder();
         long inputTokens = 0;
         long outputTokens = 0;
+        var sessionId = request.SessionId;
 
         var processResult = await _processRunner.RunAsync(
             new ProcessRequest(
@@ -54,6 +56,11 @@ public sealed class ProcessAgentExecutor : IAgentExecutor
                 {
                     inputTokens += evt.InputTokens;
                     outputTokens += evt.OutputTokens;
+                    if (!string.IsNullOrWhiteSpace(evt.SessionId))
+                    {
+                        sessionId = evt.SessionId;
+                    }
+
                     if (onEvent is not null)
                     {
                         onEvent(evt).GetAwaiter().GetResult();
@@ -82,6 +89,7 @@ public sealed class ProcessAgentExecutor : IAgentExecutor
             InputTokens = inputTokens,
             OutputTokens = outputTokens,
             Error = success ? null : (processResult.TimedOut ? "Agent timed out." : processResult.StdErr),
+            SessionId = sessionId,
             RawOutput = raw.ToString()
         };
     }

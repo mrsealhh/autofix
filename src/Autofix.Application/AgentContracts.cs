@@ -16,6 +16,7 @@ public sealed class AgentRunRequest
     public string PermissionProfile { get; init; } = "work";
     public TimeSpan Timeout { get; init; } = TimeSpan.FromMinutes(45);
     public string? SessionId { get; init; }
+    public bool Resume { get; init; }
     public string? OutputSchemaPath { get; init; }
     public string? ResultPath { get; init; }
     public IReadOnlyDictionary<string, string> Environment { get; init; } = new Dictionary<string, string>();
@@ -41,6 +42,7 @@ public sealed class AgentExecutionRequest
     public string PermissionProfile { get; init; } = "work";
     public TimeSpan Timeout { get; init; } = TimeSpan.FromMinutes(45);
     public string? SessionId { get; init; }
+    public bool Resume { get; init; }
     public string? OutputSchemaPath { get; init; }
     public string? ResultPath { get; init; }
     public IReadOnlyDictionary<string, string> Environment { get; init; } = new Dictionary<string, string>();
@@ -55,6 +57,7 @@ public sealed class AgentExecutionResult
     public long InputTokens { get; init; }
     public long OutputTokens { get; init; }
     public string? Error { get; init; }
+    public string? SessionId { get; init; }
     public string RawOutput { get; init; } = string.Empty;
 }
 

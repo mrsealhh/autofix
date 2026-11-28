@@ -318,6 +318,7 @@ public sealed class RunView
     public DateTimeOffset? EndedAt { get; set; }
     public int? ExitCode { get; set; }
     public string Summary { get; set; } = string.Empty;
+    public string? SessionId { get; set; }
     public long InputTokens { get; set; }
     public long OutputTokens { get; set; }
     public List<AgentEventView> Events { get; set; } = new();

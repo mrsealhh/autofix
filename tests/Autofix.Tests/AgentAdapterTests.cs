@@ -79,6 +79,40 @@ public sealed class AgentAdapterTests
     }
 
     [Fact]
+    public void Claude_resume_uses_resume_flag()
+    {
+        var adapter = new ClaudeAdapter();
+        var command = adapter.BuildCommand(new AgentRunRequest
+        {
+            Kind = AgentKind.Claude,
+            Prompt = "continue",
+            SessionId = "11111111-1111-1111-1111-111111111111",
+            Resume = true
+        });
+
+        Assert.Contains("--resume", command.Arguments);
+        Assert.DoesNotContain("--session-id", command.Arguments);
+    }
+
+    [Fact]
+    public void Codex_resume_uses_resume_subcommand()
+    {
+        var adapter = new CodexAdapter();
+        var command = adapter.BuildCommand(new AgentRunRequest
+        {
+            Kind = AgentKind.Codex,
+            WorkingDirectory = "C:/work",
+            Prompt = "continue",
+            SessionId = "sess-123",
+            Resume = true
+        });
+
+        Assert.Equal("exec", command.Arguments[0]);
+        Assert.Equal("resume", command.Arguments[1]);
+        Assert.Equal("sess-123", command.Arguments[2]);
+    }
+
+    [Fact]
     public void Codex_parses_item_message()
     {
         var adapter = new CodexAdapter();

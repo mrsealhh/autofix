@@ -22,6 +22,50 @@ public sealed class FakeAgentExecutor : IAgentExecutor
             });
         }
 
+        // Test hook: the first run asks a question, the second run (same
+        // worktree, after a human answer) completes normally.
+        var needsInputMarker = Path.Combine(dir, "fake-needs-input.once");
+        if (string.Equals(Environment.GetEnvironmentVariable("AUTOFIX_FAKE_NEEDS_INPUT"), "1", StringComparison.Ordinal) &&
+            !File.Exists(needsInputMarker))
+        {
+            await File.WriteAllTextAsync(needsInputMarker, DateTimeOffset.UtcNow.ToString("O"), cancellationToken);
+            var questionResult = JsonUtil.Serialize(new
+            {
+                status = "needs_input",
+                summary = "Fake agent needs a decision.",
+                changedFiles = Array.Empty<string>(),
+                verification = Array.Empty<object>(),
+                risks = Array.Empty<string>(),
+                questions = new[]
+                {
+                    new { id = "q1", question = "Should I add the greeting file?", options = new[] { "yes", "no" } }
+                },
+                remaining = Array.Empty<string>()
+            });
+            await File.WriteAllTextAsync(Path.Combine(dir, "result.json"), questionResult, cancellationToken);
+            if (onEvent is not null)
+            {
+                await onEvent(new AgentEventData
+                {
+                    Type = "result",
+                    Text = "Fake agent needs input.",
+                    PayloadJson = questionResult
+                });
+            }
+
+            return new AgentExecutionResult
+            {
+                Success = true,
+                ExitCode = 0,
+                Summary = "Fake agent needs a decision.",
+                StructuredResultJson = questionResult,
+                InputTokens = 5,
+                OutputTokens = 5,
+                SessionId = request.SessionId ?? "fake-" + Guid.NewGuid().ToString("N"),
+                RawOutput = "fake-needs-input"
+            };
+        }
+
         var changePath = Path.Combine(request.WorkingDirectory, "demo-greeting.txt");
         await File.WriteAllTextAsync(
             changePath,
@@ -62,6 +106,7 @@ public sealed class FakeAgentExecutor : IAgentExecutor
             StructuredResultJson = json,
             InputTokens = 10,
             OutputTokens = 20,
+            SessionId = request.SessionId ?? "fake-" + Guid.NewGuid().ToString("N"),
             RawOutput = "fake"
         };
     }

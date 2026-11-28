@@ -157,6 +157,7 @@ public sealed class Run
     public int? ExitCode { get; set; }
     public string Summary { get; set; } = string.Empty;
     public string ResultJson { get; set; } = "{}";
+    public string? SessionId { get; set; }
     public long InputTokens { get; set; }
     public long OutputTokens { get; set; }
     public decimal CostUsd { get; set; }

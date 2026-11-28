@@ -39,6 +39,10 @@ public sealed class RunnerJobExecutor
                 result.Repos.Add(repoResult);
                 result.InputTokens += repoResult.InputTokens;
                 result.OutputTokens += repoResult.OutputTokens;
+                if (!string.IsNullOrWhiteSpace(repoResult.SessionId))
+                {
+                    result.SessionId = repoResult.SessionId;
+                }
 
                 if (repoResult.NeedsInput)
                 {
@@ -134,6 +138,8 @@ public sealed class RunnerJobExecutor
                 Model = job.Model,
                 PermissionProfile = "work",
                 Timeout = TimeSpan.FromMinutes(Math.Max(1, job.TimeoutMinutes)),
+                SessionId = job.SessionId,
+                Resume = job.Resume,
                 OutputSchemaPath = Path.Combine(autofixDir, "result.schema.json"),
                 ResultPath = Path.Combine(autofixDir, "result.json")
             }, async evt =>
@@ -152,6 +158,7 @@ public sealed class RunnerJobExecutor
 
             result.InputTokens = execution.InputTokens;
             result.OutputTokens = execution.OutputTokens;
+            result.SessionId = execution.SessionId ?? job.SessionId;
 
             var inspection = AgentResultInspector.Inspect(execution.StructuredResultJson);
             if (string.Equals(inspection.Status, "needs_input", StringComparison.OrdinalIgnoreCase))

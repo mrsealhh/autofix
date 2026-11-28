@@ -116,14 +116,31 @@ public static class AutofixConfigLoader
 
     public static string FindRepositoryRoot()
     {
-        foreach (var start in new[] { AppContext.BaseDirectory, Directory.GetCurrentDirectory() })
+        var starts = new[] { AppContext.BaseDirectory, Directory.GetCurrentDirectory() };
+
+        // Prefer the solution file. The Server output directory also contains a
+        // copied "skills" folder, so "skills" alone is not a reliable marker.
+        foreach (var start in starts)
         {
             var directory = new DirectoryInfo(start);
             while (directory is not null)
             {
                 if (File.Exists(Path.Combine(directory.FullName, "Autofix.sln")) ||
-                    File.Exists(Path.Combine(directory.FullName, "Autofix.slnx")) ||
-                    Directory.Exists(Path.Combine(directory.FullName, "skills")))
+                    File.Exists(Path.Combine(directory.FullName, "Autofix.slnx")))
+                {
+                    return directory.FullName;
+                }
+
+                directory = directory.Parent;
+            }
+        }
+
+        foreach (var start in starts)
+        {
+            var directory = new DirectoryInfo(start);
+            while (directory is not null)
+            {
+                if (Directory.Exists(Path.Combine(directory.FullName, "skills")))
                 {
                     return directory.FullName;
                 }

@@ -29,7 +29,15 @@ public sealed class ClaudeAdapter : AgentAdapterBase
 
         if (!string.IsNullOrWhiteSpace(request.SessionId))
         {
-            args.Add("--session-id");
+            if (request.Resume)
+            {
+                args.Add("--resume");
+            }
+            else
+            {
+                args.Add("--session-id");
+            }
+
             args.Add(request.SessionId!);
         }
 
