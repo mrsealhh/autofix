@@ -363,6 +363,14 @@ public static class ApiEndpoints
             return Results.Ok(order);
         });
 
+        app.MapGet("/api/publish-batches", async (
+            int? limit,
+            ReleaseBatchService batches,
+            CancellationToken ct) =>
+        {
+            return Results.Ok(await batches.ListAsync(limit ?? 100, ct));
+        });
+
         app.MapGet("/api/publish-orders", async (
             int? limit,
             ReleaseService releases,

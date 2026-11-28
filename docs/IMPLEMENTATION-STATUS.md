@@ -22,7 +22,10 @@
 | Merge Request | 完成 | GitLab / GitHub / Gitee Provider；token 缺失时跳过并保留本地提交 |
 | 自动合并策略 | 完成 | 风险评分、受保护路径/迁移/依赖阻断、人工兜底 |
 | Assisted Publish | 完成 | Ed25519 签名发布单 + Skill 哈希 + 部署机执行 + 健康检查 |
+| 发布批量窗口 | 完成 | `ScheduledRelease` 队列；按 `batchWindow` 聚合任务后生成一个发布单 |
 | 发布安全 | 完成 | 环境锁（同环境单发布单）+ 人工审批拦截（`publish approve`）+ Skill rollback 步骤 |
+| RBAC / OIDC | 完成（OIDC 待实例验证） | 多用户 Token + 角色门禁；项目成员表种子；JWT Bearer 配置 |
+| Runner 自动清理 | 完成 | Runner 每小时按 `--retention-days` 清理旧 worktree |
 | 发布回滚 | 完成 | 签名发布单含 rollback 步骤；CLI `publish rollback` 执行并回传 |
 | 发布单防重 | 完成 | 部署机 `.executed` 标记，需 `--force` 才能重跑 |
 | SCM Webhook | 完成（待实例验证） | GitLab Token / GitHub HMAC / Gitee Token；合并事件回写任务状态 |
@@ -34,7 +37,7 @@
 | Worktree 清理 | 完成 | `autofix workspace cleanup --root ... --days N`，默认 dry-run；按 `.git` 元数据解析仓库并 `git worktree remove` |
 | 审计 | 完成 | Task 迁移、Offer、Commit、Merge、Publish 全记录 |
 | 跨平台 | 完成（编译） | `win-x64` / `linux-x64`；Windows Service/systemd 预留 |
-| 测试 | 完成 | 30 个单元测试全部通过 |
+| 测试 | 完成 | 30 个单元测试全部通过（批量/认证/OIDC 需结合实例做集成验证） |
 
 ## 2. 已验证的端到端链路
 
@@ -103,8 +106,8 @@ dotnet run --project src/Autofix.Cli -- publish execute --order order.json
 4. **SignalR 实时流**：看板目前轮询。
 5. **真实 Agent 会话续接**：已按 Adapter 传 `Resume`（Claude/Codex/OpenCode），但本机未跑真实 Agent 账号验证；Fake 链路已验证 SessionId 跨 Run 复用。
 6. **发布批量窗口**：环境锁、审批、回滚已实现；批量发布窗口仍待实现。
-7. **RBAC/SSO**：已支持多用户 Token + 角色门禁；仍需接 OIDC/SSO 和项目级成员表。
-8. **自动 Worktree 清理**：已有 CLI 手动清理；Runner 定时/配额回收待接。
+7. **RBAC/SSO**：Token 角色门禁、项目成员表、OIDC/JWT 配置已接入；OIDC 需要真实 IdP 验证，项目级成员权限尚未在接口层强制。
+8. **自动 Worktree 清理**：CLI + Runner 定时清理已接入；磁盘配额策略待接。
 9. **移动端发布**：仅预留平台/审批字段，未接 APK/TestFlight。
 
 ## 5. 已知注意事项

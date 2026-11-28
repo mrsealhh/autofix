@@ -190,3 +190,12 @@ public enum PublishOrderStatus
     Expired = 4,
     RolledBack = 5
 }
+
+public enum ScheduledReleaseStatus
+{
+    Pending = 0,
+    Preparing = 1,
+    Prepared = 2,
+    Cancelled = 3,
+    Failed = 4
+}

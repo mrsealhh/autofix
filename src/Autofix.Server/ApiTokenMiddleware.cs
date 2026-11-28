@@ -34,6 +34,25 @@ public sealed class ApiTokenMiddleware
             return;
         }
 
+        if (string.Equals(_config.Server.Auth.Mode, "oidc", StringComparison.OrdinalIgnoreCase) &&
+            !string.IsNullOrWhiteSpace(_config.Server.Auth.Authority))
+        {
+            if (context.User.Identity?.IsAuthenticated != true)
+            {
+                context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                await context.Response.WriteAsJsonAsync(new { error = "authentication required" });
+                return;
+            }
+
+            var name = context.User.Identity.Name
+                ?? context.User.FindFirst(_config.Server.Auth.NameClaimType)?.Value
+                ?? "oidc-user";
+            var role = context.User.FindFirst(_config.Server.Auth.RoleClaimType)?.Value ?? "Developer";
+            context.Items["autofix.user"] = new AutofixUser(name, string.Empty, role);
+            await _next(context);
+            return;
+        }
+
         var provided = context.Request.Headers["X-Autofix-Token"].FirstOrDefault();
         if (string.IsNullOrWhiteSpace(provided))
         {

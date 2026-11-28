@@ -147,7 +147,7 @@ public sealed class PublishPolicyConfig
     public string Mode { get; set; } = "auto_after_merge";
     public List<string> Require { get; set; } = new() { "merged", "reviewVerdictAvailable", "healthCheckDefined" };
     public ApprovalConfig Approval { get; set; } = new();
-    public string BatchWindow { get; set; } = "10m";
+    public string BatchWindow { get; set; } = "0";
 }
 
 public sealed class ServerConfig
@@ -162,6 +162,17 @@ public sealed class ServerConfig
     public string SkillsDirectory { get; set; } = "skills";
     public string ReleaseKeyFile { get; set; } = "release-ed25519.key";
     public List<ApiUserConfig> Users { get; set; } = new();
+    public AuthConfig Auth { get; set; } = new();
+}
+
+public sealed class AuthConfig
+{
+    public string Mode { get; set; } = "token"; // token | oidc
+    public string Authority { get; set; } = string.Empty;
+    public string Audience { get; set; } = string.Empty;
+    public bool RequireHttpsMetadata { get; set; } = true;
+    public string RoleClaimType { get; set; } = "roles";
+    public string NameClaimType { get; set; } = "name";
 }
 
 public sealed class ApiUserConfig

@@ -134,6 +134,51 @@ public sealed class QueuedHostedService : BackgroundService
     }
 }
 
+public sealed class ReleaseBatchSchedulerService : BackgroundService
+{
+    private readonly IServiceScopeFactory _scopeFactory;
+    private readonly ILogger<ReleaseBatchSchedulerService> _logger;
+
+    public ReleaseBatchSchedulerService(IServiceScopeFactory scopeFactory, ILogger<ReleaseBatchSchedulerService> logger)
+    {
+        _scopeFactory = scopeFactory;
+        _logger = logger;
+    }
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(15));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(stoppingToken))
+            {
+                try
+                {
+                    await using var scope = _scopeFactory.CreateAsyncScope();
+                    var batches = scope.ServiceProvider.GetRequiredService<ReleaseBatchService>();
+                    var count = await batches.ProcessDueAsync(stoppingToken);
+                    if (count > 0)
+                    {
+                        _logger.LogInformation("Prepared {Count} scheduled release batch(es).", count);
+                    }
+                }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                {
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Release batch scheduler failed.");
+                }
+            }
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            // Normal shutdown.
+        }
+    }
+}
+
 public sealed class DemoService
 {
     private readonly AutofixConfig _config;

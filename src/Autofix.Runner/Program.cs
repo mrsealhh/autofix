@@ -14,6 +14,8 @@ var kind = string.Equals(GetOption(args, "--kind"), "shared", StringComparison.O
 var autoAccept = HasFlag(args, "--auto-accept");
 var allowPublish = HasFlag(args, "--allow-publish");
 var intervalSeconds = int.TryParse(GetOption(args, "--interval"), out var interval) ? Math.Max(3, interval) : 5;
+var retentionDays = int.TryParse(GetOption(args, "--retention-days"), out var retention) ? retention : 7;
+var lastCleanup = DateTimeOffset.MinValue;
 
 using var http = new HttpClient { BaseAddress = new Uri(server.TrimEnd('/') + "/") };
 if (!string.IsNullOrWhiteSpace(token))
@@ -121,6 +123,20 @@ while (!cts.IsCancellationRequested)
 
         Console.WriteLine($"[job] run={job.RunId} task={job.TaskId} '{job.Title}' repos={job.Repos.Count} agent={job.Agent} fake={job.UseFake}");
         await jobExecutor.ExecuteAsync(job, http, workspaceRoot, cts.Token);
+
+        if (retentionDays > 0 && DateTimeOffset.UtcNow - lastCleanup > TimeSpan.FromHours(1))
+        {
+            var cleanup = new WorkspaceCleanupService(processRunner);
+            var cleaned = await cleanup.CleanupAsync(workspaceRoot, retentionDays, dryRun: false, cts.Token);
+            Console.WriteLine($"[cleanup] removed={cleaned.Removed} skipped={cleaned.Skipped}");
+            foreach (var message in cleaned.Messages.Take(5))
+            {
+                Console.WriteLine("  " + message);
+            }
+
+            lastCleanup = DateTimeOffset.UtcNow;
+        }
+
         await Task.Delay(TimeSpan.FromSeconds(intervalSeconds), cts.Token);
     }
     catch (OperationCanceledException)

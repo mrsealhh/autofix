@@ -31,6 +31,7 @@ public sealed class AutofixDbContext : DbContext, IAutofixDbContext
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
     public DbSet<Release> Releases => Set<Release>();
     public DbSet<PublishOrder> PublishOrders => Set<PublishOrder>();
+    public DbSet<ScheduledRelease> ScheduledReleases => Set<ScheduledRelease>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -65,9 +66,13 @@ public sealed class AutofixDbContext : DbContext, IAutofixDbContext
         modelBuilder.Entity<TaskRepo>().HasIndex(t => new { t.TaskId, t.RepoId }).IsUnique();
         modelBuilder.Entity<JobOffer>().HasIndex(o => new { o.Status, o.ExpiresAt });
         modelBuilder.Entity<Runner>().HasIndex(r => r.Name).IsUnique();
+        modelBuilder.Entity<User>().HasIndex(u => u.Name).IsUnique();
+        modelBuilder.Entity<ProjectMember>().HasIndex(m => new { m.ProjectId, m.UserId }).IsUnique();
         modelBuilder.Entity<Notification>().HasIndex(n => n.Status);
         modelBuilder.Entity<AuditEvent>().HasIndex(a => a.CreatedAt);
         modelBuilder.Entity<Release>().HasIndex(r => new { r.ProjectId, r.Env });
+        modelBuilder.Entity<ScheduledRelease>().HasIndex(r => new { r.ProjectId, r.Env, r.Status });
+        modelBuilder.Entity<ScheduledRelease>().HasIndex(r => r.DueAt);
 
         modelBuilder.Entity<Project>()
             .HasMany(p => p.Repos)

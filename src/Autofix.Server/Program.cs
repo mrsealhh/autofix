@@ -2,7 +2,9 @@ using Autofix.Agents;
 using Autofix.Application;
 using Autofix.Infrastructure;
 using Autofix.Server;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
 
 var configPath = GetArg(args, "--config") ?? Environment.GetEnvironmentVariable("AUTOFIX_CONFIG");
 var config = AutofixConfigLoader.Load(configPath);
@@ -15,6 +17,30 @@ builder.Services.AddAutofixInfrastructure(config);
 builder.Services.AddAutofixApplication();
 builder.Services.AddAutofixAgents(config);
 builder.Services.AddScoped<DemoService>();
+
+var oidcEnabled = string.Equals(config.Server.Auth.Mode, "oidc", StringComparison.OrdinalIgnoreCase) &&
+                  !string.IsNullOrWhiteSpace(config.Server.Auth.Authority);
+if (oidcEnabled)
+{
+    builder.Services
+        .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+        .AddJwtBearer(options =>
+        {
+            options.Authority = config.Server.Auth.Authority;
+            options.Audience = config.Server.Auth.Audience;
+            options.RequireHttpsMetadata = config.Server.Auth.RequireHttpsMetadata;
+            options.TokenValidationParameters = new TokenValidationParameters
+            {
+                ValidateIssuer = true,
+                ValidateAudience = !string.IsNullOrWhiteSpace(config.Server.Auth.Audience),
+                ValidateLifetime = true,
+                RoleClaimType = config.Server.Auth.RoleClaimType,
+                NameClaimType = config.Server.Auth.NameClaimType
+            };
+        });
+    builder.Services.AddAuthorization();
+}
+
 builder.Services.ConfigureHttpJsonOptions(options =>
 {
     options.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
@@ -22,6 +48,7 @@ builder.Services.ConfigureHttpJsonOptions(options =>
 builder.Services.AddHostedService<OfferExpiryService>();
 builder.Services.AddHostedService<NotificationDispatchService>();
 builder.Services.AddHostedService<QueuedHostedService>();
+builder.Services.AddHostedService<ReleaseBatchSchedulerService>();
 
 var app = builder.Build();
 
@@ -53,6 +80,12 @@ app.Use(async (context, next) =>
         await context.Response.WriteAsJsonAsync(new { error = ex.Message });
     }
 });
+
+if (oidcEnabled)
+{
+    app.UseAuthentication();
+    app.UseAuthorization();
+}
 
 app.UseDefaultFiles();
 app.UseStaticFiles();

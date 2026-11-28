@@ -39,22 +39,45 @@ public sealed class ReleaseService
         _logger = logger;
     }
 
-    public async Task<PublishOrderView> PrepareAsync(
+    public Task<PublishOrderView> PrepareAsync(
         Guid taskId,
         PrepareReleaseRequest request,
         string actor,
         CancellationToken cancellationToken = default)
     {
-        var task = await _db.Tasks
+        return PrepareBatchAsync(new[] { taskId }, request, actor, cancellationToken);
+    }
+
+    public async Task<PublishOrderView> PrepareBatchAsync(
+        IReadOnlyCollection<Guid> taskIds,
+        PrepareReleaseRequest request,
+        string actor,
+        CancellationToken cancellationToken = default)
+    {
+        var distinctTaskIds = taskIds.Distinct().ToArray();
+        var tasks = await _db.Tasks
             .Include(t => t.Project)
             .Include(t => t.TaskRepos).ThenInclude(r => r.Repo)
-            .FirstOrDefaultAsync(t => t.Id == taskId, cancellationToken)
-            ?? throw new InvalidOperationException("Task not found.");
+            .Where(t => distinctTaskIds.Contains(t.Id))
+            .ToListAsync(cancellationToken);
 
-        if (task.Status is not (TaskLifecycleStatus.Review or TaskLifecycleStatus.Merged))
+        if (tasks.Count != distinctTaskIds.Length)
         {
-            throw new InvalidOperationException($"Task must be in Review or Merged to prepare a release; current status is {task.Status}.");
+            throw new InvalidOperationException("One or more tasks were not found.");
         }
+
+        var primary = tasks[0];
+        if (tasks.Any(t => t.ProjectId != primary.ProjectId))
+        {
+            throw new InvalidOperationException("A batch release must contain tasks from the same project.");
+        }
+
+        if (tasks.Any(t => t.Status is not (TaskLifecycleStatus.Review or TaskLifecycleStatus.Merged)))
+        {
+            throw new InvalidOperationException("All tasks must be in Review or Merged to prepare a release.");
+        }
+
+        var allTaskRepos = tasks.SelectMany(t => t.TaskRepos).ToList();
 
         var skill = _skills.Get(request.SkillId)
             ?? throw new InvalidOperationException($"Publish skill '{request.SkillId}' was not found in {_config.Server.SkillsDirectory}.");
@@ -70,12 +93,12 @@ public sealed class ReleaseService
             throw new InvalidOperationException($"Skill '{skill.Id}' does not support platform '{platform}'.");
         }
 
-        var taskRepoIds = task.TaskRepos.Select(r => r.Id).ToArray();
+        var taskRepoIds = allTaskRepos.Select(r => r.Id).ToArray();
         var changeSets = await _db.ChangeSets.Where(c => taskRepoIds.Contains(c.TaskRepoId)).ToListAsync(cancellationToken);
         var pullRequests = await _db.PullRequests.Where(p => taskRepoIds.Contains(p.TaskRepoId)).ToListAsync(cancellationToken);
 
         var releaseIdsInFlight = await _db.Releases
-            .Where(r => r.ProjectId == task.ProjectId &&
+            .Where(r => r.ProjectId == primary.ProjectId &&
                         r.Env == request.Env &&
                         (r.Status == ReleaseStatus.OrderReady || r.Status == ReleaseStatus.Executing))
             .Select(r => r.Id)
@@ -99,12 +122,13 @@ public sealed class ReleaseService
         var orderId = Guid.NewGuid();
         var expiresAt = _clock.UtcNow.AddHours(Math.Max(1, _config.Publish.OrderTtlHours));
 
-        var components = task.TaskRepos.Select(tr =>
+        var components = allTaskRepos.Select(tr =>
         {
             var change = changeSets.FirstOrDefault(c => c.TaskRepoId == tr.Id);
             var pr = pullRequests.FirstOrDefault(p => p.TaskRepoId == tr.Id);
             return new
             {
+                taskId = tr.TaskId,
                 repo = tr.Repo?.ConfigId ?? tr.RepoId.ToString(),
                 role = tr.Repo?.Role.ToString(),
                 branch = tr.Branch,
@@ -116,7 +140,7 @@ public sealed class ReleaseService
         var manifest = new
         {
             releaseId,
-            project = task.Project?.Key,
+            project = primary.Project?.Key,
             env = request.Env,
             platform,
             components,
@@ -127,9 +151,10 @@ public sealed class ReleaseService
         {
             orderId,
             releaseId,
-            project = task.Project?.Key,
+            project = primary.Project?.Key,
             env = request.Env,
             platform,
+            tasks = distinctTaskIds,
             skill = new
             {
                 skill.Id,
@@ -148,10 +173,11 @@ public sealed class ReleaseService
         var release = new Release
         {
             Id = releaseId,
-            ProjectId = task.ProjectId,
+            ProjectId = primary.ProjectId,
             Env = request.Env,
             Platform = platform,
             ManifestJson = JsonUtil.Serialize(manifest),
+            TaskIdsJson = JsonUtil.Serialize(distinctTaskIds),
             Status = ReleaseStatus.OrderReady,
             CreatedAt = _clock.UtcNow
         };
@@ -173,9 +199,9 @@ public sealed class ReleaseService
         _db.Releases.Add(release);
         _db.PublishOrders.Add(order);
 
-        _notifications.Queue("publish.order_ready", null, task.Title, new
+        _notifications.Queue("publish.order_ready", null, primary.Title, new
         {
-            taskId = task.Id,
+            taskIds = distinctTaskIds,
             orderId,
             releaseId,
             env = request.Env,
@@ -186,7 +212,7 @@ public sealed class ReleaseService
 
         _audit.Add(ActorType.User, actor, "publish.order_ready", orderId.ToString(), null, new
         {
-            taskId = task.Id,
+            taskIds = distinctTaskIds,
             releaseId,
             env = request.Env,
             platform,
@@ -195,9 +221,9 @@ public sealed class ReleaseService
         });
 
         await _db.SaveChangesAsync(cancellationToken);
-        _logger.LogInformation("Prepared publish order {OrderId} for task {TaskId} using {Skill}.", orderId, task.Id, skill.Id);
+        _logger.LogInformation("Prepared publish order {OrderId} for {TaskCount} task(s) using {Skill}.", orderId, tasks.Count, skill.Id);
 
-        return ToView(order, release, task.Project?.Key ?? string.Empty);
+        return ToView(order, release, primary.Project?.Key ?? string.Empty);
     }
 
     public async Task<List<PublishOrderView>> ListAsync(int limit = 100, CancellationToken cancellationToken = default)

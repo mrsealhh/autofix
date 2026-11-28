@@ -226,6 +226,7 @@ public static class AutofixConfigLoader
         config.Project.Owners ??= new List<string>();
         config.Project.Members ??= new List<MemberConfig>();
         config.Server.Users ??= new List<ApiUserConfig>();
+        config.Server.Auth ??= new AuthConfig();
 
         if (config.Scm.Providers.Count == 0)
         {
@@ -330,6 +331,57 @@ public static class ConfigSeeder
                 module.KeywordsJson = JsonUtil.Serialize(moduleConfig.Keywords);
                 module.VerifyJson = JsonUtil.Serialize(moduleConfig.Verify ?? new VerifyCommands());
                 module.PublishPipelineId = moduleConfig.Publish;
+            }
+        }
+
+        var members = new Dictionary<string, ProjectRole>(StringComparer.OrdinalIgnoreCase);
+        foreach (var owner in config.Project.Owners)
+        {
+            if (!string.IsNullOrWhiteSpace(owner))
+            {
+                members[owner] = ProjectRole.Maintainer;
+            }
+        }
+
+        foreach (var member in config.Project.Members)
+        {
+            if (string.IsNullOrWhiteSpace(member.User))
+            {
+                continue;
+            }
+
+            members[member.User] = Enum.TryParse<ProjectRole>(member.Role, true, out var role)
+                ? role
+                : ProjectRole.Developer;
+        }
+
+        foreach (var (name, role) in members)
+        {
+            var user = await db.Users.FirstOrDefaultAsync(u => u.Name == name, cancellationToken);
+            if (user is null)
+            {
+                user = new User { Name = name, Email = name + "@local", Role = role };
+                db.Users.Add(user);
+            }
+            else
+            {
+                user.Role = role;
+            }
+
+            var membership = await db.ProjectMembers
+                .FirstOrDefaultAsync(m => m.ProjectId == project.Id && m.UserId == user.Id, cancellationToken);
+            if (membership is null)
+            {
+                db.ProjectMembers.Add(new ProjectMember
+                {
+                    ProjectId = project.Id,
+                    UserId = user.Id,
+                    Role = role
+                });
+            }
+            else
+            {
+                membership.Role = role;
             }
         }
 

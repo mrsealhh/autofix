@@ -20,6 +20,7 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<RunnerJobService>();
         services.AddScoped<AnswerService>();
         services.AddScoped<ScmWebhookService>();
+        services.AddScoped<ReleaseBatchService>();
         return services;
     }
 }

@@ -277,8 +277,23 @@ public sealed class Release
     public string Env { get; set; } = "test";
     public string Platform { get; set; } = "windows";
     public string ManifestJson { get; set; } = "{}";
+    public string TaskIdsJson { get; set; } = "[]";
     public ReleaseStatus Status { get; set; } = ReleaseStatus.Prepared;
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+public sealed class ScheduledRelease
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid ProjectId { get; set; }
+    public string Env { get; set; } = "test";
+    public string Platform { get; set; } = "windows";
+    public string SkillId { get; set; } = string.Empty;
+    public string TaskIdsJson { get; set; } = "[]";
+    public DateTimeOffset DueAt { get; set; } = DateTimeOffset.UtcNow;
+    public ScheduledReleaseStatus Status { get; set; } = ScheduledReleaseStatus.Pending;
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public string? LastError { get; set; }
 }
 
 public sealed class PublishOrder

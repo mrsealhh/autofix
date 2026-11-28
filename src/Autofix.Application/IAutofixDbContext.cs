@@ -25,6 +25,7 @@ public interface IAutofixDbContext
     DbSet<AuditEvent> AuditEvents { get; }
     DbSet<Release> Releases { get; }
     DbSet<PublishOrder> PublishOrders { get; }
+    DbSet<ScheduledRelease> ScheduledReleases { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }
