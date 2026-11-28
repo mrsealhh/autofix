@@ -10,6 +10,7 @@ public sealed class MergeService
     private readonly AutofixConfig _config;
     private readonly MergePolicyService _policy;
     private readonly IScmProviderFactory _scmFactory;
+    private readonly IMergeQueue _mergeQueue;
     private readonly NotificationService _notifications;
     private readonly AuditService _audit;
     private readonly IClock _clock;
@@ -20,6 +21,7 @@ public sealed class MergeService
         AutofixConfig config,
         MergePolicyService policy,
         IScmProviderFactory scmFactory,
+        IMergeQueue mergeQueue,
         NotificationService notifications,
         AuditService audit,
         IClock clock,
@@ -29,6 +31,7 @@ public sealed class MergeService
         _config = config;
         _policy = policy;
         _scmFactory = scmFactory;
+        _mergeQueue = mergeQueue;
         _notifications = notifications;
         _audit = audit;
         _clock = clock;
@@ -72,11 +75,67 @@ public sealed class MergeService
                 continue;
             }
 
+            // Merge queue: serialize merges per repository. This prevents two
+            // tasks from racing the same target branch in one control plane.
+            await using var lease = await _mergeQueue.AcquireAsync(taskRepo.RepoId, cancellationToken);
+
+            var alreadyMerged = await _db.PullRequests
+                .AsNoTracking()
+                .AnyAsync(p => p.Id == pr.Id && p.State == "merged", cancellationToken);
+            if (alreadyMerged)
+            {
+                taskRepo.Status = TaskRepoStatus.Merged;
+                pr.State = "merged";
+                continue;
+            }
+
+            try
+            {
+                var checks = await scm.GetChecksAsync(taskRepo.Repo!.ScmProject!, pr.Number, cancellationToken);
+                var failedChecks = checks
+                    .Where(c => c.Equals("failed", StringComparison.OrdinalIgnoreCase) ||
+                                c.Equals("failure", StringComparison.OrdinalIgnoreCase) ||
+                                c.Equals("canceled", StringComparison.OrdinalIgnoreCase) ||
+                                c.Equals("cancelled", StringComparison.OrdinalIgnoreCase) ||
+                                c.Equals("error", StringComparison.OrdinalIgnoreCase))
+                    .ToArray();
+                if (failedChecks.Length > 0)
+                {
+                    decision.Allowed = false;
+                    decision.Blockers.Add($"SCM checks failed for {taskRepo.Repo.ConfigId}: {string.Join(',', failedChecks)}");
+                    break;
+                }
+            }
+            catch (Exception ex)
+            {
+                decision.Allowed = false;
+                decision.Blockers.Add($"cannot read SCM checks for {taskRepo.Repo!.ConfigId}: {ex.Message}");
+                break;
+            }
+
             var change = await _db.ChangeSets.FirstOrDefaultAsync(c => c.TaskRepoId == taskRepo.Id, cancellationToken);
             await scm.MergeAsync(taskRepo.Repo!.ScmProject!, pr.Number, change?.CommitSha, cancellationToken);
             taskRepo.Status = TaskRepoStatus.Merged;
             pr.State = "merged";
             merged++;
+        }
+
+        if (!decision.Allowed)
+        {
+            if (merged > 0)
+            {
+                task.Status = TaskLifecycleStatus.PartiallyMerged;
+                task.UpdatedAt = _clock.UtcNow;
+                _notifications.Queue("task.partially_merged", null, task.Title, new
+                {
+                    taskId = task.Id,
+                    merged,
+                    blockers = decision.Blockers
+                });
+                await _db.SaveChangesAsync(cancellationToken);
+            }
+
+            return decision;
         }
 
         task.Status = TaskLifecycleStatus.Merged;

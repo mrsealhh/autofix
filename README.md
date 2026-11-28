@@ -23,7 +23,7 @@
 - **提交**：平台执行 commit（带 `Task-Id/Run-Id/Agent` trailer）；无远端时保留本地提交。
 - **SCM Provider**：GitLab MR / GitHub PR / Gitee PR，统一创建评审、评论、合并、检查状态。
 - **GitLab MR**：token 缺失时跳过并保留本地提交。
-- **自动合并策略**：风险评分 + 受保护路径/迁移/依赖硬阻断；命中后转人工。
+- **自动合并策略**：风险评分 + 受保护路径/迁移/依赖硬阻断；按仓库 Merge Queue 串行合并，合并前检查 SCM checks。
 - **Assisted Publish**：Ed25519 签名发布单 + Skill 哈希校验 + 部署机执行 + 健康检查 + 结果回传。
 - **SCM Webhook**：GitLab / GitHub / Gitee 合并事件回写任务状态（Token/HMAC 校验）。
 - **NeedsInput 闭环**：Agent 提问 → 任务挂起 → 人工回答 → 重新生成 Offer，复用 worktree 并尝试 resume 原会话。

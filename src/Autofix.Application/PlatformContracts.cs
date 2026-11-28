@@ -85,6 +85,11 @@ public interface IScmProviderFactory
     IScmProvider? Create(string kind);
 }
 
+public interface IMergeQueue
+{
+    Task<IAsyncDisposable> AcquireAsync(Guid repoId, CancellationToken cancellationToken = default);
+}
+
 public interface INotificationSender
 {
     Task SendAsync(Notification notification, CancellationToken cancellationToken = default);

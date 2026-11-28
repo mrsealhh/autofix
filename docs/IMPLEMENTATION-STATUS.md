@@ -22,6 +22,7 @@
 | 提交 | 完成 | 平台 commit + trailers；无远端保留本地提交 |
 | Merge Request | 完成 | GitLab / GitHub / Gitee Provider；token 缺失时跳过并保留本地提交 |
 | 自动合并策略 | 完成 | 风险评分、受保护路径/迁移/依赖阻断、人工兜底 |
+| Merge Queue | 完成（单实例） | 按 RepoId 串行合并；合并前检查 SCM checks；失败阻断/PartiallyMerged；多实例需 DB/Redis 锁 |
 | Assisted Publish | 完成 | Ed25519 签名发布单 + Skill 哈希 + 部署机执行 + 健康检查 |
 | 发布批量窗口 | 完成 | `ScheduledRelease` 队列；按 `batchWindow` 聚合任务后生成一个发布单 |
 | 发布安全 | 完成 | 环境锁（同环境单发布单）+ 人工审批拦截（`publish approve`）+ Skill rollback 步骤 |
