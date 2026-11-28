@@ -13,6 +13,7 @@ public sealed class RunnerJobService
     private readonly AuditService _audit;
     private readonly TaskCompletionService _completion;
     private readonly TaskRetryService _retry;
+    private readonly MergeService _merge;
     private readonly IClock _clock;
     private readonly ILogger<RunnerJobService> _logger;
 
@@ -24,6 +25,7 @@ public sealed class RunnerJobService
         AuditService audit,
         TaskCompletionService completion,
         TaskRetryService retry,
+        MergeService merge,
         IClock clock,
         ILogger<RunnerJobService> logger)
     {
@@ -34,6 +36,7 @@ public sealed class RunnerJobService
         _audit = audit;
         _completion = completion;
         _retry = retry;
+        _merge = merge;
         _clock = clock;
         _logger = logger;
     }
@@ -72,6 +75,62 @@ public sealed class RunnerJobService
         var platform = string.IsNullOrWhiteSpace(runner.Platform)
             ? (OperatingSystem.IsWindows() ? "windows" : "linux")
             : runner.Platform;
+
+        if (run.Kind == RunKind.MergePrecheck)
+        {
+            var taskRepo = taskRepos.FirstOrDefault(tr => tr.Id == run.TaskRepoId)
+                ?? throw new InvalidOperationException("Merge precheck has no task repository.");
+            var repo = taskRepo.Repo ?? throw new InvalidOperationException("Task repository has no repo.");
+            var repoConfig = _config.Repos.FirstOrDefault(r =>
+                string.Equals(r.Id, repo.ConfigId, StringComparison.OrdinalIgnoreCase))
+                ?? throw new InvalidOperationException($"Repo configuration '{repo.ConfigId}' was not found.");
+            var module = taskRepo.ModuleId.HasValue
+                ? await _db.Modules.FirstOrDefaultAsync(m => m.Id == taskRepo.ModuleId.Value, cancellationToken)
+                : null;
+
+            run.Status = RunStatus.Running;
+            run.StartedAt = _clock.UtcNow;
+            run.AffinityRunnerId = runner.Id;
+            await _db.SaveChangesAsync(cancellationToken);
+
+            _audit.Add(ActorType.Runner, runner.Name, "merge.precheck_started", run.Id.ToString(), null, new
+            {
+                taskId = task.Id,
+                taskRepoId = taskRepo.Id
+            });
+
+            return new RunnerJobView
+            {
+                RunId = run.Id,
+                TaskId = task.Id,
+                Title = task.Title,
+                Mode = "merge-precheck",
+                Agent = _config.Agents.DefaultAgent,
+                Model = string.IsNullOrWhiteSpace(_config.Agents.DefaultModel) ? null : _config.Agents.DefaultModel,
+                UseFake = _config.Agents.UseFake,
+                Platform = platform,
+                TimeoutMinutes = Math.Max(1, _config.Agents.TimeoutMinutes),
+                ResultSchema = AgentPromptBuilder.ResultSchema,
+                Repos = new List<RunnerJobRepo>
+                {
+                    new()
+                    {
+                        TaskRepoId = taskRepo.Id,
+                        ConfigId = repo.ConfigId,
+                        Path = repo.Path,
+                        Remote = repo.Remote,
+                        BaseRef = $"origin/{repo.DefaultBranch}",
+                        Branch = taskRepo.Branch,
+                        WorktreePath = taskRepo.WorktreePath,
+                        ScmProject = repo.ScmProject,
+                        Prompt = string.Empty,
+                        Bootstrap = new List<string>(),
+                        Verify = VerificationPlanBuilder.Resolve(repoConfig, module, platform)
+                    }
+                }
+            };
+        }
+
         var repos = new List<RunnerJobRepo>();
 
         foreach (var taskRepo in taskRepos)
@@ -167,6 +226,11 @@ public sealed class RunnerJobService
 
         var task = run.Task ?? throw new InvalidOperationException("Run has no task.");
         var taskRepos = task.TaskRepos.ToList();
+        if (run.Kind == RunKind.MergePrecheck)
+        {
+            return await CompleteMergePrecheckAsync(run, task, request, actor, cancellationToken);
+        }
+
         var allSuccess = request.Success;
 
         run.Status = request.Success ? RunStatus.Succeeded : RunStatus.Failed;
@@ -330,6 +394,84 @@ public sealed class RunnerJobService
             await _completion.CompleteAfterReviewAsync(task, taskRepos, cancellationToken);
         }
 
+        return new TaskViewSummary(task.Id, task.Status);
+    }
+
+    private async Task<TaskViewSummary> CompleteMergePrecheckAsync(
+        Run run,
+        WorkTask task,
+        RunnerJobResultRequest request,
+        string actor,
+        CancellationToken cancellationToken)
+    {
+        run.Status = request.Success ? RunStatus.Succeeded : RunStatus.Failed;
+        run.EndedAt = _clock.UtcNow;
+        run.Summary = request.Summary;
+
+        if (!request.Success)
+        {
+            if (TaskLifecycle.CanTransition(task.Status, TaskLifecycleStatus.Blocked))
+            {
+                task.Status = TaskLifecycleStatus.Blocked;
+                task.UpdatedAt = _clock.UtcNow;
+            }
+            _notifications.Queue("merge.precheck_failed", null, task.Title, new
+            {
+                taskId = task.Id,
+                runId = run.Id,
+                error = request.Error ?? request.Summary
+            });
+            _audit.Add(ActorType.Runner, actor, "merge.precheck_failed", run.Id.ToString(), null, new { request.Error });
+            await _db.SaveChangesAsync(cancellationToken);
+            return new TaskViewSummary(task.Id, task.Status);
+        }
+
+        await _db.SaveChangesAsync(cancellationToken);
+
+        var taskRepos = task.TaskRepos.ToList();
+        var taskRepoIds = taskRepos.Select(tr => tr.Id).ToArray();
+        var pullRequests = await _db.PullRequests
+            .AsNoTracking()
+            .Where(p => taskRepoIds.Contains(p.TaskRepoId))
+            .ToListAsync(cancellationToken);
+        var changes = await _db.ChangeSets
+            .AsNoTracking()
+            .Where(c => taskRepoIds.Contains(c.TaskRepoId))
+            .ToListAsync(cancellationToken);
+
+        foreach (var taskRepo in taskRepos)
+        {
+            if (!pullRequests.Any(p => p.TaskRepoId == taskRepo.Id))
+            {
+                continue;
+            }
+
+            var commitSha = changes.FirstOrDefault(c => c.TaskRepoId == taskRepo.Id)?.CommitSha;
+            var passed = !string.IsNullOrWhiteSpace(commitSha) &&
+                         await _db.Runs.AnyAsync(r =>
+                             r.Kind == RunKind.MergePrecheck &&
+                             r.TaskRepoId == taskRepo.Id &&
+                             r.Status == RunStatus.Succeeded &&
+                             r.CommitSha == commitSha,
+                             cancellationToken);
+            if (!passed)
+            {
+                _notifications.Queue("merge.precheck_passed", null, task.Title, new
+                {
+                    taskId = task.Id,
+                    taskRepoId = taskRepo.Id
+                });
+                return new TaskViewSummary(task.Id, task.Status);
+            }
+        }
+
+        _audit.Add(ActorType.Runner, actor, "merge.precheck_passed", run.Id.ToString(), null, new { taskId = task.Id });
+        await _merge.MergeTaskAsync(
+            task.Id,
+            actor,
+            automatic: true,
+            skipPrecheck: true,
+            cancellationToken: cancellationToken);
         return new TaskViewSummary(task.Id, task.Status);
     }
 

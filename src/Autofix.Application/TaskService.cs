@@ -230,6 +230,55 @@ public sealed class TaskService
         return MapTask(task, module, changeSets, pullRequests, offerRunners);
     }
 
+    public async Task<List<AgentEventView>> GetEventsAsync(
+        Guid taskId,
+        Guid? runId = null,
+        int limit = 100,
+        int offset = 0,
+        CancellationToken cancellationToken = default)
+    {
+        limit = Math.Clamp(limit, 1, 500);
+        offset = Math.Max(0, offset);
+
+        var runIds = await _db.Runs
+            .AsNoTracking()
+            .Where(r => r.TaskId == taskId)
+            .Select(r => r.Id)
+            .ToListAsync(cancellationToken);
+        if (runIds.Count == 0)
+        {
+            return new List<AgentEventView>();
+        }
+
+        var query = _db.AgentEvents
+            .AsNoTracking()
+            .Where(e => runIds.Contains(e.RunId));
+        if (runId.HasValue)
+        {
+            query = query.Where(e => e.RunId == runId.Value);
+        }
+
+        var events = await query
+            .OrderByDescending(e => e.CreatedAt)
+            .ThenByDescending(e => e.Seq)
+            .Skip(offset)
+            .Take(limit)
+            .ToListAsync(cancellationToken);
+
+        return events
+            .OrderBy(e => e.CreatedAt)
+            .ThenBy(e => e.Seq)
+            .Select(e => new AgentEventView
+            {
+                RunId = e.RunId,
+                Seq = e.Seq,
+                Type = e.Type,
+                Text = e.PayloadJson,
+                CreatedAt = e.CreatedAt
+            })
+            .ToList();
+    }
+
     public async Task<List<TaskView>> ListAsync(
         string? status = null,
         string? projectKey = null,
@@ -357,6 +406,7 @@ public sealed class TaskService
                 OutputTokens = r.OutputTokens,
                 Events = r.Events.OrderBy(e => e.Seq).Select(e => new AgentEventView
                 {
+                    RunId = e.RunId,
                     Seq = e.Seq,
                     Type = e.Type,
                     Text = e.PayloadJson,

@@ -92,6 +92,12 @@ public enum RunStatus
     Unknown = 5
 }
 
+public enum RunKind
+{
+    Work = 0,
+    MergePrecheck = 1
+}
+
 public enum RunnerKind
 {
     Personal = 0,

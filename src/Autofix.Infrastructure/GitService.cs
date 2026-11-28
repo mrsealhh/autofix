@@ -177,6 +177,41 @@ public sealed class GitService : IGitService
         }
     }
 
+    public async Task ForcePushAsync(string worktreePath, string remote, string branch, CancellationToken cancellationToken = default)
+    {
+        var result = await RunGitAsync(worktreePath, cancellationToken, "push", "--force-with-lease", remote, branch);
+        if (result.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"git force push failed: {result.StdErr}{result.StdOut}");
+        }
+    }
+
+    public async Task FetchAsync(string repoPath, string remote, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(remote))
+        {
+            return;
+        }
+
+        var result = await RunGitAsync(repoPath, cancellationToken, "fetch", remote, "--prune");
+        if (result.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"git fetch failed: {result.StdErr}{result.StdOut}");
+        }
+    }
+
+    public async Task<bool> RebaseAsync(string worktreePath, string baseRef, CancellationToken cancellationToken = default)
+    {
+        var result = await RunGitAsync(worktreePath, cancellationToken, "rebase", baseRef);
+        if (result.ExitCode == 0)
+        {
+            return true;
+        }
+
+        await RunGitAsync(worktreePath, cancellationToken, "rebase", "--abort");
+        return false;
+    }
+
     public async Task<bool> HasRemoteAsync(string repoPath, string remote, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(remote))

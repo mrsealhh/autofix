@@ -621,6 +621,9 @@ namespace Autofix.Infrastructure.Migrations.Postgres
                     b.Property<Guid?>("AgentProfileId")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("CommitSha")
+                        .HasColumnType("text");
+
                     b.Property<decimal>("CostUsd")
                         .HasColumnType("numeric");
 
@@ -632,6 +635,9 @@ namespace Autofix.Infrastructure.Migrations.Postgres
 
                     b.Property<long>("InputTokens")
                         .HasColumnType("bigint");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("integer");
 
                     b.Property<Guid?>("OfferId")
                         .HasColumnType("uuid");

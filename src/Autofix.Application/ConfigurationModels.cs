@@ -135,6 +135,8 @@ public sealed class MergePolicyConfig
     public List<string> ProtectedPaths { get; set; } = new() { "**/appsettings*.json", "**/Migrations/**", "**/*.csproj", "**/*.sln" };
     public LimitsConfig Limits { get; set; } = new();
     public string MergeQueue { get; set; } = "per_repo";
+    public bool Precheck { get; set; }
+    public bool RevalidateAfterRebase { get; set; } = true;
 }
 
 public sealed class LimitsConfig
@@ -345,6 +347,7 @@ public sealed class RunView
 
 public sealed class AgentEventView
 {
+    public Guid RunId { get; set; }
     public long Seq { get; set; }
     public string Type { get; set; } = string.Empty;
     public string Text { get; set; } = string.Empty;

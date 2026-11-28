@@ -168,6 +168,10 @@
     .diff-line.meta { color: var(--muted); }
     .diff-empty { padding: 24px 14px; color: var(--muted); }
     .load-more { padding: 12px 14px; display: flex; justify-content: center; border-top: 1px solid var(--line); }
+    .log-list { overflow: auto; flex: 1; padding: 10px 14px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+    .log-item { padding: 6px 0; border-bottom: 1px dashed color-mix(in srgb, var(--line) 55%, transparent); }
+    .log-meta { color: var(--muted); margin-right: 8px; }
+    .log-text { white-space: pre-wrap; overflow-wrap: anywhere; }
     @media (max-width: 980px) {
       main { grid-template-columns: 1fr; }
       .list { max-height: 46vh; }
@@ -240,6 +244,18 @@
       <button class="ghost" id="diffClose" aria-label="Close diff">Close</button>
     </div>
     <pre class="diff" id="diffBody"></pre>
+  </div>
+</div>
+
+<div class="modal" id="logModal" role="dialog" aria-modal="true" aria-labelledby="logTitle">
+  <div class="modal-panel">
+    <div class="modal-head">
+      <h3 id="logTitle">Event log</h3>
+      <div class="spacer"></div>
+      <button class="ghost" id="logClose" aria-label="Close log">Close</button>
+    </div>
+    <div class="log-list" id="logBody"></div>
+    <div class="load-more"><button class="ghost" id="logMore">Load more</button></div>
   </div>
 </div>
 
@@ -473,6 +489,9 @@ async function showTask(id, force = false) {
   detail.style.display = 'block';
   detail.innerHTML = `
     <h3>${escapeHtml(task.title)}</h3>
+    <div class="actions">
+      <button class="ghost" data-log-task="${escapeHtml(task.id)}">Full event log</button>
+    </div>
     <div class="kv">
       <div class="k">Status</div><div class="v">${badge(task.status)}</div>
       <div class="k">Project</div><div class="v">${escapeHtml(task.projectKey)} ${task.moduleName ? '· ' + escapeHtml(task.moduleName) : ''}</div>
@@ -544,7 +563,53 @@ async function showTask(id, force = false) {
   detail.querySelectorAll('[data-diff-task]').forEach(el => {
     el.addEventListener('click', () => showDiff(el.dataset.diffTask, el.dataset.diffRepo));
   });
+  const logButton = detail.querySelector('[data-log-task]');
+  if (logButton) logButton.addEventListener('click', () => showLogs(logButton.dataset.logTask));
 }
+
+let logTaskId = null;
+let logOffset = 0;
+const logItems = [];
+
+function renderLogItems() {
+  $('logBody').innerHTML = logItems.length
+    ? logItems.map(e => `<div class="log-item"><span class="log-meta">${new Date(e.createdAt).toLocaleTimeString()} · ${escapeHtml(e.type)} · #${e.seq}</span><span class="log-text">${escapeHtml(e.text)}</span></div>`).join('')
+    : '<div class="diff-empty">No events.</div>';
+  $('logMore').style.display = logItems.length >= 100 ? '' : 'none';
+}
+
+async function showLogs(taskId) {
+  logTaskId = taskId;
+  logOffset = 0;
+  logItems.length = 0;
+  $('logTitle').textContent = 'Event log';
+  $('logBody').innerHTML = '<div class="diff-empty">Loading…</div>';
+  $('logModal').classList.add('open');
+  await loadMoreLogs();
+}
+
+async function loadMoreLogs() {
+  if (!logTaskId) return;
+  try {
+    const page = await api(`/api/tasks/${logTaskId}/events?limit=100&offset=${logOffset}`);
+    logOffset += page.length;
+    logItems.push(...page);
+    $('logTitle').textContent = `Event log · ${logItems.length} event(s)`;
+    renderLogItems();
+  } catch (error) {
+    $('logBody').innerHTML = `<div class="diff-empty">${escapeHtml(error.message)}</div>`;
+  }
+}
+
+function closeLogs() {
+  $('logModal').classList.remove('open');
+}
+
+$('logClose').addEventListener('click', closeLogs);
+$('logMore').addEventListener('click', loadMoreLogs);
+$('logModal').addEventListener('click', event => {
+  if (event.target === $('logModal')) closeLogs();
+});
 
 async function showDiff(taskId, taskRepoId) {
   const modal = $('diffModal');
@@ -584,7 +649,10 @@ $('diffModal').addEventListener('click', event => {
   if (event.target === $('diffModal')) closeDiff();
 });
 document.addEventListener('keydown', event => {
-  if (event.key === 'Escape') closeDiff();
+  if (event.key === 'Escape') {
+    closeDiff();
+    closeLogs();
+  }
 });
 
 async function answerTask(id) {

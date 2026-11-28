@@ -153,6 +153,8 @@ public sealed class Run
     public Guid? AgentProfileId { get; set; }
     public Guid RunnerId { get; set; }
     public Guid? OfferId { get; set; }
+    public RunKind Kind { get; set; } = RunKind.Work;
+    public string? CommitSha { get; set; }
     public RunStatus Status { get; set; } = RunStatus.Pending;
     public DateTimeOffset? StartedAt { get; set; }
     public DateTimeOffset? EndedAt { get; set; }

@@ -102,7 +102,7 @@ public sealed class NotificationService
         }).ToList();
     }
 
-    public async Task<int> DispatchPendingAsync(int limit = 50, CancellationToken cancellationToken = default)
+    public async Task<int> DispatchPendingAsync(int limit = 200, CancellationToken cancellationToken = default)
     {
         var pending = await _db.Notifications
             .Where(n => n.Status == NotificationStatus.Pending)
@@ -111,23 +111,87 @@ public sealed class NotificationService
             .ToListAsync(cancellationToken);
 
         var sent = 0;
-        foreach (var notification in pending)
+        foreach (var group in pending.GroupBy(n => new
+                 {
+                     n.Event,
+                     n.TargetUserId,
+                     n.Channel,
+                     TaskKey = ExtractTaskKey(n.PayloadJson)
+                 }))
         {
             try
             {
-                await _sender.SendAsync(notification, cancellationToken);
-                notification.Status = NotificationStatus.Sent;
-                notification.SentAt = _clock.UtcNow;
-                sent++;
+                if (group.Count() == 1)
+                {
+                    var notification = group.First();
+                    await _sender.SendAsync(notification, cancellationToken);
+                }
+                else
+                {
+                    var latest = group.OrderByDescending(n => n.CreatedAt).First();
+                    var aggregate = new Notification
+                    {
+                        Event = latest.Event,
+                        TargetUserId = latest.TargetUserId,
+                        TargetName = latest.TargetName,
+                        Channel = latest.Channel,
+                        PayloadJson = JsonUtil.Serialize(new
+                        {
+                            aggregate = true,
+                            count = group.Count(),
+                            items = group.Select(n => n.PayloadJson).ToArray()
+                        }),
+                        CreatedAt = _clock.UtcNow
+                    };
+                    await _sender.SendAsync(aggregate, cancellationToken);
+                }
+
+                foreach (var notification in group)
+                {
+                    notification.Status = NotificationStatus.Sent;
+                    notification.SentAt = _clock.UtcNow;
+                }
+
+                sent += group.Count();
             }
             catch (Exception ex)
             {
-                notification.Status = NotificationStatus.Failed;
-                _logger.LogWarning(ex, "Failed to dispatch notification {NotificationId} ({Event}).", notification.Id, notification.Event);
+                foreach (var notification in group)
+                {
+                    notification.Status = NotificationStatus.Failed;
+                }
+
+                _logger.LogWarning(ex, "Failed to dispatch notification group {Event}.", group.Key.Event);
             }
         }
 
         await _db.SaveChangesAsync(cancellationToken);
         return sent;
+    }
+
+    private static string ExtractTaskKey(string payloadJson)
+    {
+        try
+        {
+            using var document = System.Text.Json.JsonDocument.Parse(payloadJson);
+            var root = document.RootElement;
+            if (root.TryGetProperty("taskId", out var taskId) &&
+                taskId.ValueKind == System.Text.Json.JsonValueKind.String)
+            {
+                return taskId.GetString() ?? string.Empty;
+            }
+
+            if (root.TryGetProperty("taskIds", out var taskIds) &&
+                taskIds.ValueKind == System.Text.Json.JsonValueKind.Array)
+            {
+                return taskIds.GetRawText();
+            }
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            // Fall back to grouping without a task key.
+        }
+
+        return string.Empty;
     }
 }

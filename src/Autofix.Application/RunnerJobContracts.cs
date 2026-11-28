@@ -9,6 +9,7 @@ public sealed class RunnerJobView
     public string Title { get; set; } = string.Empty;
     public string Spec { get; set; } = string.Empty;
     public string Acceptance { get; set; } = string.Empty;
+    public string Mode { get; set; } = "work";
     public string Agent { get; set; } = "fake";
     public string? Model { get; set; }
     public bool UseFake { get; set; }
@@ -29,6 +30,7 @@ public sealed class RunnerJobRepo
     public string Remote { get; set; } = "origin";
     public string BaseRef { get; set; } = "main";
     public string Branch { get; set; } = string.Empty;
+    public string? WorktreePath { get; set; }
     public string? ScmProject { get; set; }
     public string Prompt { get; set; } = string.Empty;
     public List<string> Bootstrap { get; set; } = new();

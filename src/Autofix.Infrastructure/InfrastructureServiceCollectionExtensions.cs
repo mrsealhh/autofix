@@ -35,7 +35,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddSingleton<IBackgroundTaskQueue, ChannelBackgroundTaskQueue>();
         services.AddSingleton<INotificationSender, WebhookNotificationSender>();
         services.AddSingleton<IScmProviderFactory, ScmProviderFactory>();
-        services.AddSingleton<IMergeQueue, InMemoryMergeQueue>();
+        services.AddScoped<IMergeQueue, DatabaseMergeQueue>();
         services.AddSingleton<ISkillCatalog, SkillCatalog>();
         services.AddSingleton<IReleaseSigner, Ed25519ReleaseSigner>();
         services.AddSingleton<IHealthChecker, HttpHealthChecker>();

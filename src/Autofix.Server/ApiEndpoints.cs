@@ -187,6 +187,17 @@ public static class ApiEndpoints
             return Results.Ok(await tasks.ListAsync(status, project, limit ?? 100, offset ?? 0, ct));
         });
 
+        app.MapGet("/api/tasks/{id:guid}/events", async (
+            Guid id,
+            Guid? runId,
+            int? limit,
+            int? offset,
+            TaskService tasks,
+            CancellationToken ct) =>
+        {
+            return Results.Ok(await tasks.GetEventsAsync(id, runId, limit ?? 100, offset ?? 0, ct));
+        });
+
         app.MapGet("/api/tasks/{id:guid}/diff/{taskRepoId:guid}", async (
             Guid id,
             Guid taskRepoId,
@@ -515,7 +526,12 @@ public static class ApiEndpoints
                 return forbidden;
             }
 
-            var decision = await merge.MergeTaskAsync(id, GetActor(http), automatic: false, ct);
+            var decision = await merge.MergeTaskAsync(
+                id,
+                GetActor(http),
+                automatic: false,
+                skipPrecheck: false,
+                cancellationToken: ct);
             return decision.Allowed ? Results.Ok(decision) : Results.BadRequest(decision);
         });
 

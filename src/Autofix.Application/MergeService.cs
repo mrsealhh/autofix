@@ -11,6 +11,7 @@ public sealed class MergeService
     private readonly MergePolicyService _policy;
     private readonly IScmProviderFactory _scmFactory;
     private readonly IMergeQueue _mergeQueue;
+    private readonly MergePrecheckService _precheck;
     private readonly NotificationService _notifications;
     private readonly AuditService _audit;
     private readonly IClock _clock;
@@ -22,6 +23,7 @@ public sealed class MergeService
         MergePolicyService policy,
         IScmProviderFactory scmFactory,
         IMergeQueue mergeQueue,
+        MergePrecheckService precheck,
         NotificationService notifications,
         AuditService audit,
         IClock clock,
@@ -32,6 +34,7 @@ public sealed class MergeService
         _policy = policy;
         _scmFactory = scmFactory;
         _mergeQueue = mergeQueue;
+        _precheck = precheck;
         _notifications = notifications;
         _audit = audit;
         _clock = clock;
@@ -42,6 +45,7 @@ public sealed class MergeService
         Guid taskId,
         string actor,
         bool automatic,
+        bool skipPrecheck = false,
         CancellationToken cancellationToken = default)
     {
         var decision = await _policy.EvaluateAsync(taskId, cancellationToken);
@@ -58,6 +62,111 @@ public sealed class MergeService
         var taskRepoIds = task.TaskRepos.Select(r => r.Id).ToArray();
         var pullRequests = await _db.PullRequests.Where(p => taskRepoIds.Contains(p.TaskRepoId)).ToListAsync(cancellationToken);
         var scm = _scmFactory.Create(_config.Scm.Default);
+
+        if (_config.Delivery.Merge.Precheck && !skipPrecheck)
+        {
+            foreach (var taskRepo in task.TaskRepos)
+            {
+                var pr = pullRequests.FirstOrDefault(p => p.TaskRepoId == taskRepo.Id);
+                if (pr is null || string.IsNullOrWhiteSpace(taskRepo.Repo?.ScmProject))
+                {
+                    continue;
+                }
+
+                var change = await _db.ChangeSets
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(c => c.TaskRepoId == taskRepo.Id, cancellationToken);
+                var commitSha = change?.CommitSha;
+                var passed = !string.IsNullOrWhiteSpace(commitSha) &&
+                             await _db.Runs.AnyAsync(r =>
+                                 r.Kind == RunKind.MergePrecheck &&
+                                 r.TaskRepoId == taskRepo.Id &&
+                                 r.Status == RunStatus.Succeeded &&
+                                 r.CommitSha == commitSha,
+                                 cancellationToken);
+                if (passed)
+                {
+                    continue;
+                }
+
+                var repoConfig = _config.Repos.FirstOrDefault(r =>
+                    string.Equals(r.Id, taskRepo.Repo!.ConfigId, StringComparison.OrdinalIgnoreCase));
+                var module = taskRepo.ModuleId.HasValue
+                    ? await _db.Modules.FirstOrDefaultAsync(m => m.Id == taskRepo.ModuleId.Value, cancellationToken)
+                    : null;
+
+                if (!string.IsNullOrWhiteSpace(taskRepo.WorktreePath) &&
+                    Directory.Exists(taskRepo.WorktreePath) &&
+                    repoConfig is not null)
+                {
+                    var ok = await _precheck.RunLocalAsync(taskRepo, taskRepo.Repo!, repoConfig, module, cancellationToken);
+                    if (!ok)
+                    {
+                        decision.Allowed = false;
+                        decision.Blockers.Add($"merge precheck failed for {taskRepo.Repo.ConfigId}");
+                        break;
+                    }
+
+                    var runnerId = await _db.Runs
+                        .Where(r => r.TaskId == task.Id)
+                        .OrderByDescending(r => r.StartedAt ?? r.EndedAt)
+                        .Select(r => r.RunnerId)
+                        .FirstOrDefaultAsync(cancellationToken);
+                    _db.Runs.Add(new Run
+                    {
+                        TaskId = task.Id,
+                        TaskRepoId = taskRepo.Id,
+                        RunnerId = runnerId == Guid.Empty ? Guid.Empty : runnerId,
+                        Kind = RunKind.MergePrecheck,
+                        CommitSha = change?.CommitSha,
+                        Status = RunStatus.Succeeded,
+                        StartedAt = _clock.UtcNow,
+                        EndedAt = _clock.UtcNow,
+                        Summary = "Local merge precheck passed."
+                    });
+                    continue;
+                }
+
+                var pending = await _db.Runs.AnyAsync(r =>
+                    r.Kind == RunKind.MergePrecheck &&
+                    r.TaskRepoId == taskRepo.Id &&
+                    (r.Status == RunStatus.Pending || r.Status == RunStatus.Running),
+                    cancellationToken);
+                if (!pending)
+                {
+                    var runnerId = await _db.Runs
+                        .Where(r => r.TaskId == task.Id && r.Kind == RunKind.Work)
+                        .OrderByDescending(r => r.StartedAt ?? r.EndedAt)
+                        .Select(r => r.RunnerId)
+                        .FirstOrDefaultAsync(cancellationToken);
+                    if (runnerId == Guid.Empty)
+                    {
+                        decision.Allowed = false;
+                        decision.Blockers.Add($"no runner available for merge precheck ({taskRepo.Repo.ConfigId})");
+                        break;
+                    }
+
+                    _db.Runs.Add(new Run
+                    {
+                        TaskId = task.Id,
+                        TaskRepoId = taskRepo.Id,
+                        RunnerId = runnerId,
+                        Kind = RunKind.MergePrecheck,
+                        CommitSha = change?.CommitSha,
+                        Status = RunStatus.Pending
+                    });
+                }
+
+                decision.Allowed = false;
+                decision.Blockers.Add($"merge precheck pending for {taskRepo.Repo.ConfigId}");
+            }
+
+            if (!decision.Allowed)
+            {
+                await _db.SaveChangesAsync(cancellationToken);
+                return decision;
+            }
+        }
 
         if (scm is null && pullRequests.Count > 0)
         {

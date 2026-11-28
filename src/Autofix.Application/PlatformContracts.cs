@@ -43,6 +43,9 @@ public interface IGitService
         string authorEmail,
         CancellationToken cancellationToken = default);
     Task PushAsync(string worktreePath, string remote, string branch, CancellationToken cancellationToken = default);
+    Task ForcePushAsync(string worktreePath, string remote, string branch, CancellationToken cancellationToken = default);
+    Task FetchAsync(string repoPath, string remote, CancellationToken cancellationToken = default);
+    Task<bool> RebaseAsync(string worktreePath, string baseRef, CancellationToken cancellationToken = default);
     Task<bool> HasRemoteAsync(string repoPath, string remote, CancellationToken cancellationToken = default);
     Task<string> GetDiffStatAsync(string worktreePath, CancellationToken cancellationToken = default);
     Task<string> GetDiffTextAsync(string worktreePath, string commitSha, CancellationToken cancellationToken = default);

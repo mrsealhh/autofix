@@ -32,31 +32,41 @@ public sealed class RunnerJobExecutor
 
         try
         {
-            foreach (var repo in job.Repos)
+            if (string.Equals(job.Mode, "merge-precheck", StringComparison.OrdinalIgnoreCase))
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                var repoResult = await ExecuteRepoAsync(job, repo, http, workspaceRoot, cancellationToken);
-                result.Repos.Add(repoResult);
-                result.InputTokens += repoResult.InputTokens;
-                result.OutputTokens += repoResult.OutputTokens;
-                if (!string.IsNullOrWhiteSpace(repoResult.SessionId))
+                var precheck = await ExecuteMergePrecheckAsync(job, workspaceRoot, cancellationToken);
+                result.Success = precheck.Success;
+                result.Error = precheck.Error;
+                result.Summary = precheck.Summary;
+            }
+            else
+            {
+                foreach (var repo in job.Repos)
                 {
-                    result.SessionId = repoResult.SessionId;
-                }
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var repoResult = await ExecuteRepoAsync(job, repo, http, workspaceRoot, cancellationToken);
+                    result.Repos.Add(repoResult);
+                    result.InputTokens += repoResult.InputTokens;
+                    result.OutputTokens += repoResult.OutputTokens;
+                    if (!string.IsNullOrWhiteSpace(repoResult.SessionId))
+                    {
+                        result.SessionId = repoResult.SessionId;
+                    }
 
-                if (repoResult.NeedsInput)
-                {
-                    result.NeedsInput = true;
-                    result.QuestionsJson = repoResult.QuestionsJson;
-                    result.Summary = repoResult.Summary ?? "Agent needs input.";
-                    break;
-                }
+                    if (repoResult.NeedsInput)
+                    {
+                        result.NeedsInput = true;
+                        result.QuestionsJson = repoResult.QuestionsJson;
+                        result.Summary = repoResult.Summary ?? "Agent needs input.";
+                        break;
+                    }
 
-                if (!repoResult.Success)
-                {
-                    result.Success = false;
-                    result.Error ??= repoResult.Error;
-                    break;
+                    if (!repoResult.Success)
+                    {
+                        result.Success = false;
+                        result.Error ??= repoResult.Error;
+                        break;
+                    }
                 }
             }
         }
@@ -80,6 +90,53 @@ public sealed class RunnerJobExecutor
         else
         {
             Console.WriteLine($"Reported complete: {body}");
+        }
+    }
+
+    private async Task<(bool Success, string? Error, string Summary)> ExecuteMergePrecheckAsync(
+        RunnerJobView job,
+        string workspaceRoot,
+        CancellationToken cancellationToken)
+    {
+        var repo = job.Repos.FirstOrDefault();
+        if (repo is null)
+        {
+            return (false, "merge precheck has no repository", "Merge precheck failed.");
+        }
+
+        var worktreePath = string.IsNullOrWhiteSpace(repo.WorktreePath)
+            ? Path.Combine(workspaceRoot, job.RunId.ToString("N"), repo.TaskRepoId.ToString("N"))
+            : repo.WorktreePath;
+
+        try
+        {
+            if (!File.Exists(Path.Combine(worktreePath, ".git")))
+            {
+                await _git.CreateWorktreeAsync(repo.Path, worktreePath, repo.Branch, repo.BaseRef, cancellationToken);
+            }
+
+            await _git.FetchAsync(repo.Path, repo.Remote, cancellationToken);
+            if (!await _git.RebaseAsync(worktreePath, repo.BaseRef, cancellationToken))
+            {
+                return (false, "rebase conflict", "Merge precheck failed: rebase conflict.");
+            }
+
+            await _git.ForcePushAsync(worktreePath, repo.Remote, repo.Branch, cancellationToken);
+
+            foreach (var verify in repo.Verify)
+            {
+                var result = await RunShellAsync(verify.Command, worktreePath, TimeSpan.FromMinutes(20), cancellationToken);
+                if (result.ExitCode != 0 || result.TimedOut)
+                {
+                    return (false, $"verification failed: {verify.Command}", "Merge precheck failed: verification.");
+                }
+            }
+
+            return (true, null, "Merge precheck passed.");
+        }
+        catch (Exception ex)
+        {
+            return (false, ex.Message, "Merge precheck failed: " + ex.Message);
         }
     }
 

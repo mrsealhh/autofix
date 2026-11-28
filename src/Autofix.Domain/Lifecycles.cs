@@ -14,7 +14,7 @@ public static class TaskLifecycle
             [TaskLifecycleStatus.Running] = new[] { TaskLifecycleStatus.Verifying, TaskLifecycleStatus.NeedsInput, TaskLifecycleStatus.Queued, TaskLifecycleStatus.Failed, TaskLifecycleStatus.Cancelled },
             [TaskLifecycleStatus.NeedsInput] = new[] { TaskLifecycleStatus.Queued, TaskLifecycleStatus.Running, TaskLifecycleStatus.Failed, TaskLifecycleStatus.Cancelled },
             [TaskLifecycleStatus.Verifying] = new[] { TaskLifecycleStatus.Review, TaskLifecycleStatus.Running, TaskLifecycleStatus.Queued, TaskLifecycleStatus.Failed },
-            [TaskLifecycleStatus.Review] = new[] { TaskLifecycleStatus.Merged, TaskLifecycleStatus.PartiallyMerged, TaskLifecycleStatus.NeedsInput, TaskLifecycleStatus.Failed },
+            [TaskLifecycleStatus.Review] = new[] { TaskLifecycleStatus.Merged, TaskLifecycleStatus.PartiallyMerged, TaskLifecycleStatus.NeedsInput, TaskLifecycleStatus.Blocked, TaskLifecycleStatus.Failed },
             [TaskLifecycleStatus.PartiallyMerged] = new[] { TaskLifecycleStatus.Merged, TaskLifecycleStatus.Failed, TaskLifecycleStatus.Cancelled },
             [TaskLifecycleStatus.Merged] = new[] { TaskLifecycleStatus.Deploying, TaskLifecycleStatus.Done, TaskLifecycleStatus.Failed },
             [TaskLifecycleStatus.Deploying] = new[] { TaskLifecycleStatus.Deployed, TaskLifecycleStatus.Failed },

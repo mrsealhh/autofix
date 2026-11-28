@@ -37,7 +37,12 @@ public sealed class TaskCompletionService
 
         try
         {
-            var decision = await _merge.MergeTaskAsync(task.Id, "auto-merge", automatic: true, cancellationToken);
+            var decision = await _merge.MergeTaskAsync(
+                task.Id,
+                "auto-merge",
+                automatic: true,
+                skipPrecheck: false,
+                cancellationToken: cancellationToken);
             if (!decision.Allowed)
             {
                 _logger.LogInformation(
