@@ -7,6 +7,11 @@ steps:
     run: scripts/publish.ps1
     timeoutMinutes: 5
     args: ["--release", "{releaseId}"]
+rollback:
+  - id: marker-rollback
+    run: scripts/rollback.ps1
+    timeoutMinutes: 5
+    args: ["--release", "{releaseId}"]
 postconditions:
   - url: http://localhost:5080/healthz
     expectStatus: 200

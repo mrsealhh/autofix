@@ -50,7 +50,13 @@ static async Task RunDemoAsync(string server, string? token)
     }
 
     using var document = JsonDocument.Parse(body);
-    var taskId = document.RootElement.GetProperty("taskId").GetGuid();
+    if (!document.RootElement.TryGetProperty("taskId", out var taskIdNode) ||
+        !taskIdNode.TryGetGuid(out var taskId))
+    {
+        Console.WriteLine($"Demo response did not contain a taskId: {body}");
+        return;
+    }
+
     Console.WriteLine($"Task {taskId} created. Waiting for the worker ...");
 
     var deadline = DateTimeOffset.UtcNow.AddMinutes(3);
@@ -251,6 +257,91 @@ static async Task RunPublishCommandAsync(string[] args, string server, string? t
         var id = ParseGuid(args.ElementAtOrDefault(1));
         var order = await http.GetFromJsonAsync<PublishOrderView>($"/api/publish-orders/{id}", JsonUtil.Options);
         Console.WriteLine(JsonSerializer.Serialize(order, new JsonSerializerOptions(JsonUtil.Options) { WriteIndented = true }));
+        return;
+    }
+
+    if (action == "rollback")
+    {
+        var rollbackOrderPath = GetOption(args, "--order");
+        if (string.IsNullOrWhiteSpace(rollbackOrderPath) || !File.Exists(rollbackOrderPath))
+        {
+            Console.WriteLine("--order <file> is required and must exist.");
+            return;
+        }
+
+        var order = JsonSerializer.Deserialize<PublishOrderView>(await File.ReadAllTextAsync(rollbackOrderPath), JsonUtil.Options);
+        if (order is null ||
+            !Ed25519ReleaseSigner.VerifyWithPublicKey(order.PayloadJson, order.Signature, order.PublicKeyBase64))
+        {
+            Console.WriteLine("Signature verification failed. Refusing to roll back.");
+            return;
+        }
+
+        using var payload = JsonDocument.Parse(order.PayloadJson);
+        var skillNode = payload.RootElement.GetProperty("skill");
+        var skillId = skillNode.GetProperty("id").GetString() ?? order.SkillId;
+        var skillHash = skillNode.GetProperty("hash").GetString() ?? order.SkillHash;
+        if (!skillNode.TryGetProperty("rollback", out var rollbackSteps) || rollbackSteps.ValueKind != JsonValueKind.Array)
+        {
+            Console.WriteLine("This publish order has no rollback steps.");
+            return;
+        }
+
+        var config = AutofixConfigLoader.Load(GetOption(args, "--config"));
+        var catalog = new SkillCatalog(config, Microsoft.Extensions.Logging.Abstractions.NullLogger<SkillCatalog>.Instance);
+        var skill = catalog.Get(skillId);
+        if (skill is null || !string.Equals(skill.Hash, skillHash, StringComparison.OrdinalIgnoreCase))
+        {
+            Console.WriteLine("Rollback skill is missing or its hash does not match the signed order.");
+            return;
+        }
+
+        var runner = new ProcessRunner();
+        var log = new System.Text.StringBuilder();
+        var success = true;
+        foreach (var step in rollbackSteps.EnumerateArray())
+        {
+            var run = step.GetProperty("run").GetString() ?? string.Empty;
+            var argsList = step.TryGetProperty("args", out var argsNode) && argsNode.ValueKind == JsonValueKind.Array
+                ? argsNode.EnumerateArray().Select(a => Substitute(a.GetString() ?? string.Empty, order)).ToList()
+                : new List<string>();
+            var runPath = Path.IsPathRooted(run) ? run : Path.Combine(skill.Directory, run);
+            log.AppendLine($"$ {runPath} {string.Join(' ', argsList)}");
+            var result = await runner.RunAsync(
+                new ProcessRequest(runPath, argsList, skill.Directory, Timeout: TimeSpan.FromMinutes(20)),
+                onStdout: line => { log.AppendLine(line); Console.WriteLine(line); return true; },
+                onStderr: line => { log.AppendLine(line); Console.Error.WriteLine(line); return true; });
+            if (result.ExitCode != 0 || result.TimedOut)
+            {
+                success = false;
+                break;
+            }
+        }
+
+        var logPath = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(rollbackOrderPath)) ?? ".", $"rollback-{order.OrderId:N}.log");
+        await File.WriteAllTextAsync(logPath, log.ToString());
+        var executedBy = GetOption(args, "--executed-by") ?? Environment.UserName;
+        if (HasFlag(args, "--offline"))
+        {
+            await File.WriteAllTextAsync(rollbackOrderPath + ".rollback.result.json", JsonSerializer.Serialize(new
+            {
+                orderId = order.OrderId,
+                executedBy,
+                success,
+                logRef = logPath
+            }, JsonUtil.Options));
+            return;
+        }
+
+        using var response = await http.PostAsJsonAsync($"/api/publish-orders/{order.OrderId}/rollback", new ExecutePublishOrderRequest
+        {
+            ExecutedBy = executedBy,
+            Success = success,
+            LogRef = logPath
+        });
+        Console.WriteLine(response.IsSuccessStatusCode
+            ? await response.Content.ReadAsStringAsync()
+            : $"Rollback report failed: {(int)response.StatusCode}");
         return;
     }
 
@@ -565,6 +656,7 @@ static void PrintHelp()
       autofix runner list|register --name ... [--workspace ...] [--owner ...]
       autofix publish list|show <id>|approve <id>|prepare <taskId> [--skill publish-demo] [--output order.json]
       autofix publish execute --order order.json [--offline] [--force]
+      autofix publish rollback --order order.json [--offline]
       autofix gitlab doctor [--config autofix.yaml]
       autofix config
 

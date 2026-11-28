@@ -142,6 +142,9 @@ dotnet run --project src/Autofix.Cli -- publish execute --order order.json
 
 # 离线执行（不联网回传，生成 result 文件）
 dotnet run --project src/Autofix.Cli -- publish execute --order order.json --offline
+
+# 回滚（执行 Skill 的 rollback 步骤）
+dotnet run --project src/Autofix.Cli -- publish rollback --order order.json --offline
 ```
 
 - 发布单包含 `ReleaseManifest`（各仓 commit/分支/PR）。

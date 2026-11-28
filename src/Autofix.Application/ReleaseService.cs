@@ -135,7 +135,8 @@ public sealed class ReleaseService
                 skill.Id,
                 skill.Version,
                 skill.Hash,
-                steps = skill.Steps.Select(s => new { s.Id, s.Run, s.Args, s.TimeoutMinutes })
+                steps = skill.Steps.Select(s => new { s.Id, s.Run, s.Args, s.TimeoutMinutes }),
+                rollback = skill.Rollback.Select(s => new { s.Id, s.Run, s.Args, s.TimeoutMinutes })
             },
             manifest,
             expiresAt
@@ -368,6 +369,39 @@ public sealed class ReleaseService
             approver
         });
         _audit.Add(ActorType.User, approver, "publish.approved", order.Id.ToString(), null, new { order.RequiresApproval });
+        await _db.SaveChangesAsync(cancellationToken);
+        return ToView(order, release, project?.Key ?? string.Empty);
+    }
+
+    public async Task<PublishOrderView> MarkRolledBackAsync(
+        Guid orderId,
+        ExecutePublishOrderRequest request,
+        string actor,
+        CancellationToken cancellationToken = default)
+    {
+        var order = await _db.PublishOrders.FirstOrDefaultAsync(o => o.Id == orderId, cancellationToken)
+            ?? throw new InvalidOperationException("Publish order not found.");
+        var release = await _db.Releases.FirstOrDefaultAsync(r => r.Id == order.ReleaseId, cancellationToken)
+            ?? throw new InvalidOperationException("Release not found.");
+        var project = await _db.Projects.FirstOrDefaultAsync(p => p.Id == release.ProjectId, cancellationToken);
+
+        if (order.Status is not (PublishOrderStatus.Executed or PublishOrderStatus.Failed))
+        {
+            throw new InvalidOperationException($"Publish order cannot be rolled back from status {order.Status}.");
+        }
+
+        order.Status = PublishOrderStatus.RolledBack;
+        order.LogRef = request.LogRef;
+        release.Status = ReleaseStatus.RolledBack;
+
+        _notifications.Queue("publish.rolled_back", null, order.SkillId, new
+        {
+            orderId = order.Id,
+            releaseId = order.ReleaseId,
+            executedBy = request.ExecutedBy,
+            log = request.LogRef
+        });
+        _audit.Add(ActorType.User, actor, "publish.rolled_back", order.Id.ToString(), null, new { request.LogRef });
         await _db.SaveChangesAsync(cancellationToken);
         return ToView(order, release, project?.Key ?? string.Empty);
     }

@@ -56,6 +56,9 @@ public sealed class SkillCatalog : ISkillCatalog
                 }
 
                 skill.Directory = Path.GetDirectoryName(manifestPath) ?? root;
+                skill.Steps ??= new List<SkillStep>();
+                skill.Rollback ??= new List<SkillStep>();
+                skill.PostConditions ??= new List<PostCondition>();
                 skill.Hash = ComputeHash(skill.Directory);
                 _skills[skill.Id] = skill;
                 _logger.LogInformation("Loaded publish skill {Skill} v{Version} ({Hash}).", skill.Id, skill.Version, skill.Hash[..8]);

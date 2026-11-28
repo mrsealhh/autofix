@@ -22,7 +22,8 @@
 | Merge Request | 完成 | GitLab / GitHub / Gitee Provider；token 缺失时跳过并保留本地提交 |
 | 自动合并策略 | 完成 | 风险评分、受保护路径/迁移/依赖阻断、人工兜底 |
 | Assisted Publish | 完成 | Ed25519 签名发布单 + Skill 哈希 + 部署机执行 + 健康检查 |
-| 发布安全 | 完成 | 环境锁（同环境单发布单）+ 人工审批拦截（`publish approve`） |
+| 发布安全 | 完成 | 环境锁（同环境单发布单）+ 人工审批拦截（`publish approve`）+ Skill rollback 步骤 |
+| 发布回滚 | 完成 | 签名发布单含 rollback 步骤；CLI `publish rollback` 执行并回传 |
 | 发布单防重 | 完成 | 部署机 `.executed` 标记，需 `--force` 才能重跑 |
 | SCM Webhook | 完成（待实例验证） | GitLab Token / GitHub HMAC / Gitee Token；合并事件回写任务状态 |
 | NeedsInput 闭环 | 完成 | Agent 提问 → 任务 NeedsInput → 人工回答 → 重新 Offer → 继续执行 |
@@ -100,7 +101,7 @@ dotnet run --project src/Autofix.Cli -- publish execute --order order.json
 3. **真实 PostgreSQL/Compose 联调**：本机无 Docker/psql；Provider 与 Compose 已写好但未实测。
 4. **SignalR 实时流**：看板目前轮询。
 5. **真实 Agent 会话续接**：已按 Adapter 传 `Resume`（Claude/Codex/OpenCode），但本机未跑真实 Agent 账号验证；Fake 链路已验证 SessionId 跨 Run 复用。
-6. **发布批量窗口/回滚单**：环境锁与审批已实现；批量发布窗口、自动回滚单仍待实现。
+6. **发布批量窗口**：环境锁、审批、回滚已实现；批量发布窗口仍待实现。
 7. **RBAC/SSO**：已支持多用户 Token + 角色门禁；仍需接 OIDC/SSO 和项目级成员表。
 8. **Worktree 清理策略**：当前保留，需按保留天数/磁盘配额回收。
 9. **移动端发布**：仅预留平台/审批字段，未接 APK/TestFlight。

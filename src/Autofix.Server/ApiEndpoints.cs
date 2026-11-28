@@ -413,6 +413,23 @@ public static class ApiEndpoints
             return Results.Ok(order);
         });
 
+        app.MapPost("/api/publish-orders/{id:guid}/rollback", async (
+            Guid id,
+            ExecutePublishOrderRequest request,
+            HttpContext http,
+            ReleaseService releases,
+            CancellationToken ct) =>
+        {
+            var forbidden = RequireRole(http, "Admin", "Maintainer", "Developer");
+            if (forbidden is not null)
+            {
+                return forbidden;
+            }
+
+            var order = await releases.MarkRolledBackAsync(id, request, GetActor(http), ct);
+            return Results.Ok(order);
+        });
+
         app.MapPost("/api/demo/run", async (DemoService demo, CancellationToken ct) =>
         {
             var result = await demo.RunAsync(ct);

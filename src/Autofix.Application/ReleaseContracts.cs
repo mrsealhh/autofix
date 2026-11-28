@@ -7,6 +7,7 @@ public sealed class SkillDefinition
     public string Kind { get; set; } = "pipeline";
     public List<string> Platforms { get; set; } = new() { "windows", "linux" };
     public List<SkillStep> Steps { get; set; } = new();
+    public List<SkillStep> Rollback { get; set; } = new();
     public List<PostCondition> PostConditions { get; set; } = new();
     public string Hash { get; set; } = string.Empty;
     public string Directory { get; set; } = string.Empty;
