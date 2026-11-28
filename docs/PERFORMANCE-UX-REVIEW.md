@@ -21,6 +21,8 @@
 | 无响应压缩 | 大 JSON 详情传输慢 | 启用 ResponseCompression（JSON/CSS/JS/HTML，SSE 不压缩） |
 | Runner 卡死/离线任务悬挂 | Run 永久 `Running` | 新增 60s 恢复扫描：90s 无心跳 Runner → Offline；超过 `MaxRunMinutes`（默认 120）→ Run Unknown + Task Failed + 通知 |
 | 看板全量轮询 | 无变化也反复刷新 | SSE `/api/events` 实时触发，8s 轮询兜底 |
+| 失败任务直接终止 | 偶发验证/环境问题需要人工重新发起 | `TaskRetryService` 按 `agents.maxAttempts`（默认 2）自动重新排队并生成新 Offer |
+| 缺少运行时指标 | 无法观察队列/运行/Runner 状态 | `/metrics` 输出任务状态、Offer、Run、Runner、发布单、批量队列、SSE 订阅数 |
 
 ### 1.2 目标 KPI（建议纳入后续压测）
 
@@ -67,7 +69,7 @@
 
 ### 2.3 仍建议补强
 
-1. **自动重试策略**：验证失败按 `maxAttempts` 重新生成 Offer，超过阈值转人工。
+1. **重试退避**：当前重试立即生成 Offer；建议按 `attempt` 指数退避，并区分“代码失败/环境失败”。
 2. **Merge Queue**：同仓合并串行 + rebase 后复验，避免“各自通过、合并冲突”。
 3. **发布列车**：跨项目依赖排序、冻结窗口、失败自动回滚。
 4. **幂等/并发**：Offer 接受、发布结果、Webhook 使用条件更新/并发令牌，防重复执行。

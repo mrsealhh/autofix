@@ -15,6 +15,7 @@ public sealed class TaskExecutionService
     private readonly IProcessRunner _processRunner;
     private readonly IScmProviderFactory _scmFactory;
     private readonly TaskCompletionService _completion;
+    private readonly TaskRetryService _retry;
     private readonly NotificationService _notifications;
     private readonly AuditService _audit;
     private readonly IClock _clock;
@@ -29,6 +30,7 @@ public sealed class TaskExecutionService
         IProcessRunner processRunner,
         IScmProviderFactory scmFactory,
         TaskCompletionService completion,
+        TaskRetryService retry,
         NotificationService notifications,
         AuditService audit,
         IClock clock,
@@ -42,6 +44,7 @@ public sealed class TaskExecutionService
         _processRunner = processRunner;
         _scmFactory = scmFactory;
         _completion = completion;
+        _retry = retry;
         _notifications = notifications;
         _audit = audit;
         _clock = clock;
@@ -138,19 +141,23 @@ public sealed class TaskExecutionService
             run.Status = RunStatus.Failed;
             run.EndedAt = _clock.UtcNow;
             run.Summary = ex.Message;
-            task.Status = TaskLifecycleStatus.Failed;
-            task.UpdatedAt = _clock.UtcNow;
-
-            _notifications.Queue("run.failed", null, task.Title, new
-            {
-                taskId = task.Id,
-                runId = run.Id,
-                error = ex.Message
-            });
-
             _audit.Add(ActorType.System, "executor", "run.failed", run.Id.ToString(), null, new { error = ex.Message });
+
+            var retried = await _retry.TryRetryAsync(task, runner.Id, ex.Message, CancellationToken.None);
+            if (!retried)
+            {
+                task.Status = TaskLifecycleStatus.Failed;
+                task.UpdatedAt = _clock.UtcNow;
+                _notifications.Queue("run.failed", null, task.Title, new
+                {
+                    taskId = task.Id,
+                    runId = run.Id,
+                    error = ex.Message
+                });
+            }
+
             await _db.SaveChangesAsync(CancellationToken.None);
-            _logger.LogError(ex, "Run {RunId} failed for task {TaskId}.", run.Id, task.Id);
+            _logger.LogError(ex, "Run {RunId} failed for task {TaskId} (retried={Retried}).", run.Id, task.Id, retried);
             throw;
         }
     }

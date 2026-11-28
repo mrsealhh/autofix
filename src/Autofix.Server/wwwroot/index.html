@@ -306,6 +306,7 @@ function renderTasks() {
         <span>${escapeHtml(task.projectKey)}</span>
         ${task.moduleName ? `<span>${escapeHtml(task.moduleName)}</span>` : ''}
         <span>${task.repos.length} repo(s)</span>
+        ${task.attempts ? `<span>attempt ${task.attempts}</span>` : ''}
         <span>${new Date(task.createdAt).toLocaleString()}</span>
       </div>
     </div>
@@ -443,6 +444,7 @@ async function showTask(id, force = false) {
       <div class="k">Project</div><div class="v">${escapeHtml(task.projectKey)} ${task.moduleName ? '· ' + escapeHtml(task.moduleName) : ''}</div>
       <div class="k">Spec</div><div class="v">${escapeHtml(task.spec || '-')}</div>
       <div class="k">Acceptance</div><div class="v">${escapeHtml(task.acceptance || '-')}</div>
+      <div class="k">Attempts</div><div class="v">${task.attempts || 0}</div>
       <div class="k">Task ID</div><div class="v"><span class="hint">${escapeHtml(task.id)}</span> <button class="ghost" data-copy-task="${escapeHtml(task.id)}" style="height:24px;padding:0 8px;font-size:11px">Copy</button></div>
     </div>
     ${task.status === 'NeedsInput' ? `

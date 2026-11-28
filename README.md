@@ -17,6 +17,8 @@
 - **Agent 适配器**：opencode / Claude Code / Codex 的命令构建与 JSONL 解析；Fake Agent 用于演示。
 - **隔离执行**：git worktree + bootstrap + `.autofix` 结果契约。
 - **平台验证**：构建/测试/lint/security 命令，日志落盘，失败回灌任务。
+- **失败重试**：按 `agents.maxAttempts` 自动重新排队并生成新 Offer，超过阈值转人工。
+- **可观测性**：`/metrics`（任务/Offer/Run/Runner/发布/SSE）与带 DB 检查的 `/healthz`。
 - **提交**：平台执行 commit（带 `Task-Id/Run-Id/Agent` trailer）；无远端时保留本地提交。
 - **SCM Provider**：GitLab MR / GitHub PR / Gitee PR，统一创建评审、评论、合并、检查状态。
 - **GitLab MR**：token 缺失时跳过并保留本地提交。
@@ -74,6 +76,7 @@ agents:
   defaultAgent: opencode   # opencode | claude | codex
   defaultModel: magpie/opencode-go/deepseek-v4.1-flash
   timeoutMinutes: 45
+  maxAttempts: 2           # 失败自动重试上限
 ```
 
 要求：
@@ -203,7 +206,8 @@ publish:
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/healthz` | 健康检查 |
+| GET | `/healthz` | 健康检查（含 DB 连接） |
+| GET | `/metrics` | Prometheus 文本指标 |
 | GET | `/api/projects` | 项目/仓库/模块 |
 | POST | `/api/requirements` | 创建需求并生成 Task |
 | GET | `/api/tasks` / `/api/tasks/{id}` | 任务列表/详情（含 Run/事件/验证） |

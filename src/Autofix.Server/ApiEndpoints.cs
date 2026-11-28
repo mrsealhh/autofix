@@ -12,11 +12,60 @@ public static class ApiEndpoints
 {
     public static void MapAutofixApi(this WebApplication app)
     {
-        app.MapGet("/healthz", () => Results.Ok(new
+        app.MapGet("/healthz", async (AutofixDbContext db) =>
         {
-            status = "ok",
-            utc = DateTimeOffset.UtcNow
-        }));
+            var ok = await db.Database.CanConnectAsync();
+            return ok
+                ? Results.Ok(new { status = "ok", utc = DateTimeOffset.UtcNow })
+                : Results.Json(new { status = "degraded", utc = DateTimeOffset.UtcNow }, statusCode: 503);
+        });
+
+        app.MapGet("/metrics", async (
+            AutofixDbContext db,
+            EventStreamService stream,
+            CancellationToken ct) =>
+        {
+            var taskCounts = await db.Tasks
+                .GroupBy(t => t.Status)
+                .Select(g => new { Status = g.Key, Count = g.Count() })
+                .ToListAsync(ct);
+            var offers = await db.JobOffers.CountAsync(o => o.Status == JobOfferStatus.Offered, ct);
+            var runsRunning = await db.Runs.CountAsync(r => r.Status == RunStatus.Running, ct);
+            var runnersOnline = await db.Runners.CountAsync(r => r.Status == RunnerStatus.Online, ct);
+            var ordersReady = await db.PublishOrders.CountAsync(o => o.Status == PublishOrderStatus.Ready, ct);
+            var batchesPending = await db.ScheduledReleases.CountAsync(s => s.Status == ScheduledReleaseStatus.Pending, ct);
+            var needsInput = taskCounts.FirstOrDefault(t => t.Status == TaskLifecycleStatus.NeedsInput)?.Count ?? 0;
+
+            var lines = new List<string>
+            {
+                "# HELP autofix_tasks Tasks by lifecycle status.",
+                "# TYPE autofix_tasks gauge",
+                "# HELP autofix_offers_open Open job offers.",
+                "# TYPE autofix_offers_open gauge",
+                $"autofix_offers_open {offers}",
+                "# HELP autofix_runs_running Running runs.",
+                "# TYPE autofix_runs_running gauge",
+                $"autofix_runs_running {runsRunning}",
+                "# HELP autofix_runners_online Online runners.",
+                "# TYPE autofix_runners_online gauge",
+                $"autofix_runners_online {runnersOnline}",
+                "# HELP autofix_publish_orders_ready Ready publish orders.",
+                "# TYPE autofix_publish_orders_ready gauge",
+                $"autofix_publish_orders_ready {ordersReady}",
+                "# HELP autofix_publish_batches_pending Pending release batches.",
+                "# TYPE autofix_publish_batches_pending gauge",
+                $"autofix_publish_batches_pending {batchesPending}",
+                "# HELP autofix_tasks_needs_input Tasks waiting for human input.",
+                "# TYPE autofix_tasks_needs_input gauge",
+                $"autofix_tasks_needs_input {needsInput}",
+                "# HELP autofix_sse_subscribers Active SSE subscribers.",
+                "# TYPE autofix_sse_subscribers gauge",
+                $"autofix_sse_subscribers {stream.SubscriberCount}"
+            };
+            lines.InsertRange(2, taskCounts.Select(t => $"autofix_tasks{{status=\"{t.Status}\"}} {t.Count}"));
+
+            return Results.Text(string.Join('\n', lines) + "\n", "text/plain; version=0.0.4");
+        });
 
         app.MapGet("/api/me", (HttpContext http) =>
         {

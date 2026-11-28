@@ -21,6 +21,7 @@ public static class ApplicationServiceCollectionExtensions
         services.AddScoped<AnswerService>();
         services.AddScoped<ScmWebhookService>();
         services.AddScoped<ReleaseBatchService>();
+        services.AddScoped<TaskRetryService>();
         return services;
     }
 }

@@ -10,6 +10,8 @@ public sealed class EventStreamService
 {
     private readonly ConcurrentDictionary<Guid, Channel<SseEvent>> _subscribers = new();
 
+    public int SubscriberCount => _subscribers.Count;
+
     public (Guid Id, ChannelReader<SseEvent> Reader) Subscribe()
     {
         var id = Guid.NewGuid();

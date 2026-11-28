@@ -193,6 +193,7 @@ public sealed class AgentConfig
     public string DefaultAgent { get; set; } = "fake";
     public string DefaultModel { get; set; } = string.Empty;
     public int TimeoutMinutes { get; set; } = 45;
+    public int MaxAttempts { get; set; } = 2;
 }
 
 public sealed class CreateRequirementRequest
@@ -264,6 +265,7 @@ public sealed class TaskView
     public string Acceptance { get; set; } = string.Empty;
     public TaskLifecycleStatus Status { get; set; }
     public int Priority { get; set; }
+    public int Attempts { get; set; }
     public Guid ProjectId { get; set; }
     public string ProjectKey { get; set; } = string.Empty;
     public Guid? ModuleId { get; set; }

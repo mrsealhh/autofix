@@ -101,6 +101,7 @@ public sealed class WorkTask
     public string Acceptance { get; set; } = string.Empty;
     public TaskLifecycleStatus Status { get; set; } = TaskLifecycleStatus.New;
     public int Priority { get; set; } = 3;
+    public int Attempts { get; set; }
     public string PolicyJson { get; set; } = "{}";
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;

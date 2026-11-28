@@ -124,6 +124,11 @@ if (-not $SkipE2E) {
             $task = Wait-TaskStatus -Server $server -TaskId ((Invoke-RestMethod "$server/api/tasks")[0].id) -Expected @('Merged', 'Review', 'NeedsInput')
             if ($task.status -eq 'NeedsInput') { throw 'local demo asked for input unexpectedly' }
 
+            $metrics = (Invoke-WebRequest "$server/metrics" -UseBasicParsing -TimeoutSec 5).Content
+            if ($metrics -notmatch 'autofix_tasks' -or $metrics -notmatch 'autofix_sse_subscribers') {
+                throw 'metrics endpoint did not return expected gauges'
+            }
+
             $orders = @()
             for ($i = 0; $i -lt 20; $i++) {
                 $orders = @(Invoke-RestMethod "$server/api/publish-orders")

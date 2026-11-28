@@ -39,7 +39,9 @@
 | Worktree 清理 | 完成 | `autofix workspace cleanup --root ... --days N`，默认 dry-run；按 `.git` 元数据解析仓库并 `git worktree remove` |
 | 审计 | 完成 | Task 迁移、Offer、Commit、Merge、Publish 全记录 |
 | 跨平台 | 完成（编译） | `win-x64` / `linux-x64`；Windows Service/systemd 预留 |
-| 测试 | 完成 | 34 个单元/集成测试全部通过；统一脚本 `scripts/verify-all.ps1` 全绿 |
+| 失败重试 | 完成 | 按 `agents.maxAttempts` 自动重新排队并生成新 Offer；超过阈值转人工 |
+| 可观测性 | 完成 | `/metrics` 输出任务/Offer/Run/Runner/发布/批量/SSE 指标；`/healthz` 带 DB 检查 |
+| 测试 | 完成 | 35 个单元/集成测试全部通过；统一脚本 `scripts/verify-all.ps1` 全绿 |
 
 ## 2. 统一验证
 

@@ -286,6 +286,7 @@ public sealed class TaskService
             Acceptance = task.Acceptance,
             Status = task.Status,
             Priority = task.Priority,
+            Attempts = task.Attempts,
             ProjectId = task.ProjectId,
             ProjectKey = task.Project?.Key ?? string.Empty,
             ModuleId = task.ModuleId,

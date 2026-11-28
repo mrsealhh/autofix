@@ -12,6 +12,7 @@ public sealed class RunnerJobService
     private readonly NotificationService _notifications;
     private readonly AuditService _audit;
     private readonly TaskCompletionService _completion;
+    private readonly TaskRetryService _retry;
     private readonly IClock _clock;
     private readonly ILogger<RunnerJobService> _logger;
 
@@ -22,6 +23,7 @@ public sealed class RunnerJobService
         NotificationService notifications,
         AuditService audit,
         TaskCompletionService completion,
+        TaskRetryService retry,
         IClock clock,
         ILogger<RunnerJobService> logger)
     {
@@ -31,6 +33,7 @@ public sealed class RunnerJobService
         _notifications = notifications;
         _audit = audit;
         _completion = completion;
+        _retry = retry;
         _clock = clock;
         _logger = logger;
     }
@@ -303,15 +306,20 @@ public sealed class RunnerJobService
         }
         else
         {
-            task.Status = TaskLifecycleStatus.Failed;
-            task.UpdatedAt = _clock.UtcNow;
-            _notifications.Queue("run.failed", null, task.Title, new
+            var retried = await _retry.TryRetryAsync(task, run.RunnerId, request.Error ?? request.Summary, cancellationToken);
+            if (!retried)
             {
-                taskId = task.Id,
-                runId = run.Id,
-                error = request.Error ?? request.Summary
-            });
-            _audit.Add(ActorType.Runner, actor, "run.failed", run.Id.ToString(), null, new { error = request.Error });
+                task.Status = TaskLifecycleStatus.Failed;
+                task.UpdatedAt = _clock.UtcNow;
+                _notifications.Queue("run.failed", null, task.Title, new
+                {
+                    taskId = task.Id,
+                    runId = run.Id,
+                    error = request.Error ?? request.Summary
+                });
+            }
+
+            _audit.Add(ActorType.Runner, actor, "run.failed", run.Id.ToString(), null, new { error = request.Error, retried });
         }
 
         await _db.SaveChangesAsync(cancellationToken);
