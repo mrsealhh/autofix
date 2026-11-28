@@ -29,7 +29,7 @@ function Clean-Runtime {
     Remove-Item -Force autofix.db, autofix.db-shm, autofix.db-wal, autofix-remote.db, autofix-remote.db-shm, autofix-remote.db-wal -ErrorAction SilentlyContinue
     Remove-Item -Force samples\autofix.db, samples\autofix.db-shm, samples\autofix.db-wal -ErrorAction SilentlyContinue
     Remove-Item -Recurse -Force "$env:TEMP\autofix-verify-worktrees", "$env:TEMP\autofix-verify-remote-worktrees" -ErrorAction SilentlyContinue
-    Remove-Item -Force "$env:TEMP\autofix-*.json", "$env:TEMP\autofix-*.log", "$env:TEMP\autofix-publish-marker.txt" -ErrorAction SilentlyContinue
+    Remove-Item -Force "$env:TEMP\autofix-*.json*", "$env:TEMP\autofix-*.log", "$env:TEMP\autofix-publish-marker.txt" -ErrorAction SilentlyContinue
 }
 
 function Stop-Tree {
@@ -91,7 +91,9 @@ function Invoke-SseCheck {
     param([string]$Server)
     $outFile = Join-Path $env:TEMP 'autofix-verify-sse.txt'
     Remove-Item $outFile -ErrorAction SilentlyContinue
-    $curl = Start-Process curl.exe -ArgumentList '-sS', '-N', '--max-time', '8', "$Server/api/events" -RedirectStandardOutput $outFile -PassThru -WindowStyle Hidden
+    $curlError = Join-Path $env:TEMP 'autofix-verify-sse.err.log'
+    Remove-Item $curlError -ErrorAction SilentlyContinue
+    $curl = Start-Process curl.exe -ArgumentList '-sS', '-N', '--max-time', '8', "$Server/api/events" -RedirectStandardOutput $outFile -RedirectStandardError $curlError -PassThru -WindowStyle Hidden
     $script:Processes += $curl
     Start-Sleep -Seconds 1
     return $outFile
