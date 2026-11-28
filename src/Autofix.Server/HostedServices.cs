@@ -223,6 +223,94 @@ public sealed class RunRecoveryService : BackgroundService
     }
 }
 
+public sealed class RetrySchedulerService : BackgroundService
+{
+    private readonly IServiceScopeFactory _scopeFactory;
+    private readonly ILogger<RetrySchedulerService> _logger;
+
+    public RetrySchedulerService(IServiceScopeFactory scopeFactory, ILogger<RetrySchedulerService> logger)
+    {
+        _scopeFactory = scopeFactory;
+        _logger = logger;
+    }
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(10));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(stoppingToken))
+            {
+                try
+                {
+                    await using var scope = _scopeFactory.CreateAsyncScope();
+                    var db = scope.ServiceProvider.GetRequiredService<AutofixDbContext>();
+                    var offers = scope.ServiceProvider.GetRequiredService<OfferService>();
+                    var now = DateTimeOffset.UtcNow;
+                    var due = await db.Tasks
+                        .Where(t => t.Status == TaskLifecycleStatus.Queued &&
+                                    t.NextAttemptAt != null &&
+                                    t.NextAttemptAt <= now)
+                        .OrderBy(t => t.NextAttemptAt)
+                        .Take(20)
+                        .ToListAsync(stoppingToken);
+
+                    foreach (var task in due)
+                    {
+                        var runnerId = await db.Runs
+                            .Where(r => r.TaskId == task.Id)
+                            .OrderByDescending(r => r.StartedAt ?? r.EndedAt)
+                            .Select(r => r.RunnerId)
+                            .FirstOrDefaultAsync(stoppingToken);
+                        if (runnerId == Guid.Empty)
+                        {
+                            var online = await db.Runners
+                                .Where(r => r.Status == RunnerStatus.Online && !r.Paused)
+                                .OrderByDescending(r => r.AutoAccept)
+                                .FirstOrDefaultAsync(stoppingToken);
+                            runnerId = online?.Id ?? Guid.Empty;
+                        }
+
+                        if (runnerId == Guid.Empty)
+                        {
+                            _logger.LogInformation("Retry for task {TaskId} waits for an online runner.", task.Id);
+                            continue;
+                        }
+
+                        try
+                        {
+                            await offers.CreateOfferAsync(task.Id, new CreateOfferRequest
+                            {
+                                RunnerId = runnerId
+                            }, "retry-scheduler", stoppingToken);
+                            task.NextAttemptAt = null;
+                            await db.SaveChangesAsync(stoppingToken);
+                        }
+                        catch (Exception ex)
+                        {
+                            task.NextAttemptAt = now.AddMinutes(1);
+                            await db.SaveChangesAsync(stoppingToken);
+                            _logger.LogWarning(ex, "Retry offer failed for task {TaskId}; retrying in 1 minute.", task.Id);
+                        }
+                    }
+                }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                {
+                    return;
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "Retry scheduler failed.");
+                }
+            }
+        }
+        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        {
+            // Normal shutdown.
+        }
+    }
+}
+
 public sealed class ReleaseBatchSchedulerService : BackgroundService
 {
     private readonly IServiceScopeFactory _scopeFactory;

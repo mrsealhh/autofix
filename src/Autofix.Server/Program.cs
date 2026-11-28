@@ -58,6 +58,7 @@ builder.Services.AddHostedService<NotificationDispatchService>();
 builder.Services.AddHostedService<QueuedHostedService>();
 builder.Services.AddHostedService<ReleaseBatchSchedulerService>();
 builder.Services.AddHostedService<RunRecoveryService>();
+builder.Services.AddHostedService<RetrySchedulerService>();
 
 var app = builder.Build();
 

@@ -78,6 +78,8 @@ agents:
   defaultModel: magpie/opencode-go/deepseek-v4.1-flash
   timeoutMinutes: 45
   maxAttempts: 2           # 失败自动重试上限
+  retryBaseDelaySeconds: 30
+  retryMaxDelaySeconds: 1800
 ```
 
 要求：

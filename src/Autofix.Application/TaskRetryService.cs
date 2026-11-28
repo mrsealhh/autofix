@@ -7,7 +7,6 @@ public sealed class TaskRetryService
 {
     private readonly IAutofixDbContext _db;
     private readonly AutofixConfig _config;
-    private readonly OfferService _offers;
     private readonly NotificationService _notifications;
     private readonly AuditService _audit;
     private readonly IClock _clock;
@@ -16,7 +15,6 @@ public sealed class TaskRetryService
     public TaskRetryService(
         IAutofixDbContext db,
         AutofixConfig config,
-        OfferService offers,
         NotificationService notifications,
         AuditService audit,
         IClock clock,
@@ -24,7 +22,6 @@ public sealed class TaskRetryService
     {
         _db = db;
         _config = config;
-        _offers = offers;
         _notifications = notifications;
         _audit = audit;
         _clock = clock;
@@ -48,39 +45,39 @@ public sealed class TaskRetryService
         task.Status = TaskLifecycleStatus.Queued;
         task.UpdatedAt = _clock.UtcNow;
 
-        _notifications.Queue("task.retry", null, task.Title, new
+        // Exponential backoff: 30s, 60s, 120s ... capped by config.
+        var exponent = Math.Min(task.Attempts - 1, 6);
+        var seconds = _config.Agents.RetryBaseDelaySeconds * Math.Pow(2, exponent);
+        seconds = Math.Min(seconds, Math.Max(1, _config.Agents.RetryMaxDelaySeconds));
+        task.NextAttemptAt = _clock.UtcNow.AddSeconds(seconds);
+
+        _notifications.Queue("task.retry_scheduled", null, task.Title, new
         {
             taskId = task.Id,
             attempt = task.Attempts,
             maxAttempts,
+            nextAttemptAt = task.NextAttemptAt,
             reason
         });
-        _audit.Add(ActorType.System, "retry", "task.retry", task.Id.ToString(), null, new
+        _audit.Add(ActorType.System, "retry", "task.retry_scheduled", task.Id.ToString(), null, new
         {
             attempt = task.Attempts,
             maxAttempts,
+            nextAttemptAt = task.NextAttemptAt,
             reason
         });
 
         await _db.SaveChangesAsync(cancellationToken);
+        _logger.LogInformation(
+            "Task {TaskId} scheduled retry {Attempt}/{Max} at {NextAttemptAt}.",
+            task.Id,
+            task.Attempts,
+            maxAttempts,
+            task.NextAttemptAt);
 
-        try
-        {
-            await _offers.CreateOfferAsync(task.Id, new CreateOfferRequest
-            {
-                RunnerId = runnerId,
-                TtlMinutes = _config.Execution.OfferTtlMinutes
-            }, "retry", cancellationToken);
-            _logger.LogInformation("Task {TaskId} scheduled retry attempt {Attempt}/{Max}.", task.Id, task.Attempts, maxAttempts);
-            return true;
-        }
-        catch (Exception ex)
-        {
-            task.Status = TaskLifecycleStatus.Failed;
-            task.UpdatedAt = _clock.UtcNow;
-            await _db.SaveChangesAsync(cancellationToken);
-            _logger.LogWarning(ex, "Task {TaskId} retry offer failed.", task.Id);
-            return false;
-        }
+        // The retry scheduler creates the actual JobOffer when the backoff
+        // expires, so the offer does not race ahead of the runner.
+        _ = runnerId;
+        return true;
     }
 }

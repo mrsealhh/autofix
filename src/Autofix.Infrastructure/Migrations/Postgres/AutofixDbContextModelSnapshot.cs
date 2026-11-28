@@ -913,6 +913,9 @@ namespace Autofix.Infrastructure.Migrations.Postgres
                     b.Property<Guid?>("ModuleId")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTimeOffset?>("NextAttemptAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("PolicyJson")
                         .IsRequired()
                         .HasColumnType("text");

@@ -27,6 +27,7 @@
 | 失败任务直接终止 | 偶发验证/环境问题需要人工重新发起 | `TaskRetryService` 按 `agents.maxAttempts`（默认 2）自动重新排队并生成新 Offer |
 | 缺少运行时指标 | 无法观察队列/运行/Runner 状态 | `/metrics` 输出任务状态、Offer、Run、Runner、发布单、批量队列、SSE 订阅数 |
 | 同仓并发合并 | 两个任务可能同时合并同一目标分支 | `IMergeQueue` 按 RepoId 串行化；合并前读取 SCM checks，失败/取消则阻断并标记 PartiallyMerged |
+| 失败立即重试 | 环境抖动时连续打爆 Runner | `NextAttemptAt` + `RetrySchedulerService`：30s 起指数退避，最大 30min；到期才生成新 Offer |
 
 ### 1.2 目标 KPI（建议纳入后续压测）
 

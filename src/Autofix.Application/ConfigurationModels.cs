@@ -194,6 +194,8 @@ public sealed class AgentConfig
     public string DefaultModel { get; set; } = string.Empty;
     public int TimeoutMinutes { get; set; } = 45;
     public int MaxAttempts { get; set; } = 2;
+    public int RetryBaseDelaySeconds { get; set; } = 30;
+    public int RetryMaxDelaySeconds { get; set; } = 1800;
 }
 
 public sealed class CreateRequirementRequest
@@ -266,6 +268,7 @@ public sealed class TaskView
     public TaskLifecycleStatus Status { get; set; }
     public int Priority { get; set; }
     public int Attempts { get; set; }
+    public DateTimeOffset? NextAttemptAt { get; set; }
     public Guid ProjectId { get; set; }
     public string ProjectKey { get; set; } = string.Empty;
     public Guid? ModuleId { get; set; }

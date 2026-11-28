@@ -40,7 +40,7 @@
 | Worktree 清理 | 完成 | `autofix workspace cleanup --root ... --days N`，默认 dry-run；按 `.git` 元数据解析仓库并 `git worktree remove` |
 | 审计 | 完成 | Task 迁移、Offer、Commit、Merge、Publish 全记录 |
 | 跨平台 | 完成（编译） | `win-x64` / `linux-x64`；Windows Service/systemd 预留 |
-| 失败重试 | 完成 | 按 `agents.maxAttempts` 自动重新排队并生成新 Offer；超过阈值转人工 |
+| 失败重试 | 完成 | 按 `agents.maxAttempts` 重新排队；`NextAttemptAt` 指数退避，调度器到期生成新 Offer |
 | 可观测性 | 完成 | `/metrics` 输出任务/Offer/Run/Runner/发布/批量/SSE 指标；`/healthz` 带 DB 检查 |
 | Diff 审阅 | 完成 | ChangeSet 存 patch（512KB 上限）+ `/api/tasks/{id}/diff/{repoId}` + 前端高亮弹窗 |
 | 任务分页 | 完成 | API `limit/offset`；前端 Load more（最大 1000） |

@@ -303,6 +303,7 @@ public sealed class TaskService
             Status = task.Status,
             Priority = task.Priority,
             Attempts = task.Attempts,
+            NextAttemptAt = task.NextAttemptAt,
             ProjectId = task.ProjectId,
             ProjectKey = task.Project?.Key ?? string.Empty,
             ModuleId = task.ModuleId,
