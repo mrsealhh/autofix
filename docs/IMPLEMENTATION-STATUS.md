@@ -3,7 +3,7 @@
 - 日期：2026-11-28
 - 代码位置：`F:\gitlab\autofix\autofix`
 - 架构依据：Desktop `AICoding\autofix` 下 v1.0–v1.3 文档
-- 当前提交：`7868b12` / `47d83e2`
+- 当前提交：`7db814c`
 
 ## 1. 已完成能力
 
