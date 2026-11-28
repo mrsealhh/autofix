@@ -111,6 +111,7 @@ dotnet run --project src/Autofix.Cli -- offer list
 dotnet run --project src/Autofix.Cli -- offer accept <offerId>
 dotnet run --project src/Autofix.Cli -- runner register --name alice-win --workspace D:\autofix-worktrees --owner alice
 dotnet run --project src/Autofix.Cli -- gitlab doctor
+dotnet run --project src/Autofix.Cli -- workspace cleanup --root D:\autofix-worktrees --days 7 --dry-run
 ```
 
 个人 Runner 常驻：

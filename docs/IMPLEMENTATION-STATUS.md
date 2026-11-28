@@ -31,6 +31,7 @@
 | MCP Server | 完成 | 9 个 stdio 工具；已用 MCP C# 客户端验证发现 |
 | 通知 | 完成 | Outbox + 站内 + 可选 Webhook |
 | Web 看板 | 完成 | 任务/Offer/Runner/发布单/通知；一键 Demo、接单/拒绝/回答 |
+| Worktree 清理 | 完成 | `autofix workspace cleanup --root ... --days N`，默认 dry-run；按 `.git` 元数据解析仓库并 `git worktree remove` |
 | 审计 | 完成 | Task 迁移、Offer、Commit、Merge、Publish 全记录 |
 | 跨平台 | 完成（编译） | `win-x64` / `linux-x64`；Windows Service/systemd 预留 |
 | 测试 | 完成 | 30 个单元测试全部通过 |
@@ -103,7 +104,7 @@ dotnet run --project src/Autofix.Cli -- publish execute --order order.json
 5. **真实 Agent 会话续接**：已按 Adapter 传 `Resume`（Claude/Codex/OpenCode），但本机未跑真实 Agent 账号验证；Fake 链路已验证 SessionId 跨 Run 复用。
 6. **发布批量窗口**：环境锁、审批、回滚已实现；批量发布窗口仍待实现。
 7. **RBAC/SSO**：已支持多用户 Token + 角色门禁；仍需接 OIDC/SSO 和项目级成员表。
-8. **Worktree 清理策略**：当前保留，需按保留天数/磁盘配额回收。
+8. **自动 Worktree 清理**：已有 CLI 手动清理；Runner 定时/配额回收待接。
 9. **移动端发布**：仅预留平台/审批字段，未接 APK/TestFlight。
 
 ## 5. 已知注意事项

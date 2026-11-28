@@ -25,6 +25,9 @@ switch (command)
     case "publish":
         await RunPublishCommandAsync(args.Skip(1).ToArray(), server, token);
         break;
+    case "workspace":
+        await RunWorkspaceCommandAsync(args.Skip(1).ToArray());
+        break;
     case "gitlab":
         await RunGitLabDoctorAsync(args.Skip(1).ToArray());
         break;
@@ -533,6 +536,32 @@ static string Substitute(string value, PublishOrderView order)
         .Replace("{platform}", order.Platform, StringComparison.OrdinalIgnoreCase);
 }
 
+static async Task RunWorkspaceCommandAsync(string[] args)
+{
+    var action = args.FirstOrDefault() ?? "cleanup";
+    if (action != "cleanup")
+    {
+        Console.WriteLine("Usage: autofix workspace cleanup --root <path> [--days 7] [--dry-run]");
+        return;
+    }
+
+    var root = GetOption(args, "--root")
+        ?? Environment.GetEnvironmentVariable("AUTOFIX_WORKSPACE_ROOT")
+        ?? Path.Combine(Path.GetTempPath(), "autofix-worktrees");
+    var days = int.TryParse(GetOption(args, "--days"), out var parsed) ? parsed : 7;
+    var dryRun = HasFlag(args, "--dry-run");
+
+    var service = new WorkspaceCleanupService(new ProcessRunner());
+    var result = await service.CleanupAsync(root, days, dryRun);
+    Console.WriteLine($"{(dryRun ? "DRY RUN" : "CLEANUP")} root={Path.GetFullPath(root)} days={days}");
+    foreach (var message in result.Messages)
+    {
+        Console.WriteLine("  " + message);
+    }
+
+    Console.WriteLine($"removed={result.Removed} skipped={result.Skipped}");
+}
+
 static async Task RunGitLabDoctorAsync(string[] args)
 {
     var config = AutofixConfigLoader.Load(GetOption(args, "--config"));
@@ -657,6 +686,7 @@ static void PrintHelp()
       autofix publish list|show <id>|approve <id>|prepare <taskId> [--skill publish-demo] [--output order.json]
       autofix publish execute --order order.json [--offline] [--force]
       autofix publish rollback --order order.json [--offline]
+      autofix workspace cleanup --root <path> [--days 7] [--dry-run]
       autofix gitlab doctor [--config autofix.yaml]
       autofix config
 
